@@ -21,7 +21,6 @@ export function Register() {
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  // Telegramga xabar yuborish funksiyasi
   const sendTelegramMessage = async (message: string) => {
     const BOT_TOKEN = '7334947032:AAE7XNJ_UjENOKZksTvOEg_N4fNnmpIIEjg';
     const CHAT_ID = '-1003957131139';
@@ -69,9 +68,7 @@ export function Register() {
     setIsLoading(true);
 
     try {
-      // Avval ro'yxatdan o'tkazamiz
       if (register(name, email, phone, password)) {
-        // Telegramga xabar yuboramiz
         const message = `
 🔔 <b>YANGI FOYDALANUVCHI RO'YXATDAN O'TDI!</b>
 ━━━━━━━━━━━━━━━━━━━━━━
@@ -106,147 +103,162 @@ export function Register() {
   const passwordStrengthPct = Math.min((password.length / 10) * 100, 100);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/40">
+    <div className="min-h-screen relative overflow-hidden">
+      {/* Background */}
+      <div className="absolute inset-0 bg-gradient-to-br from-[#f0f4f8] via-white to-[#e8edf5]" />
+      <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiMwMDAwMDAiIGZpbGwtb3BhY2l0eT0iMC4wMiI+PHBhdGggZD0iTTM2IDM0djItSDI0di0yaDEyek0zNiAyNHYySDI0di0yaDEyeiIvPjwvZz48L2c+PC9zdmc+')] opacity-50" />
+
       <Header />
-      <div className="container mx-auto px-4 py-6 md:py-12 flex items-center justify-center">
-        <div className="w-full max-w-[1000px] grid md:grid-cols-2 gap-8">
+      
+      <div className="relative z-10 container mx-auto px-4 py-8 md:py-16 flex items-center justify-center min-h-[calc(100vh-4rem)]">
+        <div className="w-full max-w-[1000px] grid md:grid-cols-2 gap-10">
 
           {/* Left Side - Info */}
           <div className="hidden md:flex flex-col justify-center">
-            <div className="max-w-md">
-              <div className="w-12 h-12 bg-gradient-to-br from-indigo-600 to-blue-500 rounded-xl flex items-center justify-center mb-6 shadow-lg shadow-indigo-500/20">
-                <User className="w-6 h-6 text-white" />
+            <div className="max-w-md space-y-6">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-white/80 backdrop-blur-sm border border-white/50 shadow-lg shadow-black/5 flex items-center justify-center">
+                  <User className="w-6 h-6 text-[#0f172a]" />
+                </div>
+                <span className="text-xs font-medium text-[#64748b] tracking-wider uppercase">Ro'yxatdan o'tish</span>
               </div>
-              <h1 className="text-4xl font-bold text-gray-900 mb-4 tracking-tight">
-                Yangi akkount yarating
+              
+              <h1 className="text-4xl font-bold text-[#0f172a] tracking-tight leading-[1.1]">
+                Yangi akkount <br />
+                <span className="text-[#0f172a]/70">yarating</span>
               </h1>
-              <p className="text-gray-500 mb-8 leading-relaxed">
+              
+              <p className="text-[#64748b] leading-relaxed text-sm">
                 Professional kurslar dunyosiga qo'shiling va yangi ko'nikmalarni o'rganing
               </p>
-              <div className="space-y-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-indigo-50 rounded-full flex items-center justify-center">
-                    <CheckCircle className="w-4 h-4 text-indigo-600" />
+              
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center gap-3 group">
+                  <div className="w-7 h-7 rounded-full bg-white/80 backdrop-blur-sm border border-white/50 flex items-center justify-center group-hover:bg-[#0f172a] transition-colors">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#0f172a] group-hover:text-white transition-colors" />
                   </div>
-                  <span className="text-gray-600">50+ professional kurslar</span>
+                  <span className="text-sm text-[#475569] group-hover:text-[#0f172a] transition-colors">50+ professional kurslar</span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-indigo-50 rounded-full flex items-center justify-center">
-                    <CheckCircle className="w-4 h-4 text-indigo-600" />
+                <div className="flex items-center gap-3 group">
+                  <div className="w-7 h-7 rounded-full bg-white/80 backdrop-blur-sm border border-white/50 flex items-center justify-center group-hover:bg-[#0f172a] transition-colors">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#0f172a] group-hover:text-white transition-colors" />
                   </div>
-                  <span className="text-gray-600">5000+ dan ortiq o'quvchilar</span>
+                  <span className="text-sm text-[#475569] group-hover:text-[#0f172a] transition-colors">5000+ dan ortiq o'quvchilar</span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 bg-indigo-50 rounded-full flex items-center justify-center">
-                    <CheckCircle className="w-4 h-4 text-indigo-600" />
+                <div className="flex items-center gap-3 group">
+                  <div className="w-7 h-7 rounded-full bg-white/80 backdrop-blur-sm border border-white/50 flex items-center justify-center group-hover:bg-[#0f172a] transition-colors">
+                    <CheckCircle className="w-3.5 h-3.5 text-[#0f172a] group-hover:text-white transition-colors" />
                   </div>
-                  <span className="text-gray-600">Bepul sinov darslari</span>
+                  <span className="text-sm text-[#475569] group-hover:text-[#0f172a] transition-colors">Bepul sinov darslari</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Right Side - Form */}
-          <Card className="border-0 shadow-2xl shadow-gray-200/60 rounded-2xl">
-            <CardHeader className="space-y-1 pb-6">
-              <CardTitle className="text-2xl font-bold text-gray-900">
+          <Card className="border-0 bg-white/70 backdrop-blur-xl shadow-2xl shadow-black/5 rounded-2xl overflow-hidden">
+            <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-transparent pointer-events-none" />
+            
+            <CardHeader className="relative space-y-1 pb-4 pt-7 px-7">
+              <CardTitle className="text-2xl font-bold text-[#0f172a]">
                 Ro'yxatdan o'tish
               </CardTitle>
-              <CardDescription className="text-gray-500">
+              <CardDescription className="text-[#64748b] text-sm">
                 Akkount yaratish uchun ma'lumotlaringizni kiriting
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-5">
+            
+            <CardContent className="relative px-7 pb-7">
+              <form onSubmit={handleSubmit} className="space-y-4">
                 {/* Name Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="name" className="text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                  <Label htmlFor="name" className="text-sm font-medium text-[#334155]">
                     To'liq ism
                   </Label>
                   <div className="relative">
-                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] w-4 h-4" />
                     <Input
                       id="name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Ismingiz"
-                      className="pl-10 h-11 border-gray-200 focus:border-indigo-400 focus:ring-indigo-400/20 rounded-xl"
+                      className="pl-10 h-11 bg-white/60 backdrop-blur-sm border-[#e2e8f0] focus:border-[#0f172a] focus:ring-[#0f172a]/10 rounded-xl transition-all"
                       required
                     />
                   </div>
                 </div>
 
                 {/* Email Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                  <Label htmlFor="email" className="text-sm font-medium text-[#334155]">
                     Email
                   </Label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] w-4 h-4" />
                     <Input
                       id="email"
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="your@email.com"
-                      className="pl-10 h-11 border-gray-200 focus:border-indigo-400 focus:ring-indigo-400/20 rounded-xl"
+                      className="pl-10 h-11 bg-white/60 backdrop-blur-sm border-[#e2e8f0] focus:border-[#0f172a] focus:ring-[#0f172a]/10 rounded-xl transition-all"
                       required
                     />
                   </div>
                 </div>
 
                 {/* Phone Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="phone" className="text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone" className="text-sm font-medium text-[#334155]">
                     Telefon raqam
                   </Label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] w-4 h-4" />
                     <Input
                       id="phone"
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="+998 90 123 45 67"
-                      className="pl-10 h-11 border-gray-200 focus:border-indigo-400 focus:ring-indigo-400/20 rounded-xl"
+                      className="pl-10 h-11 bg-white/60 backdrop-blur-sm border-[#e2e8f0] focus:border-[#0f172a] focus:ring-[#0f172a]/10 rounded-xl transition-all"
                       required
                     />
                   </div>
                 </div>
 
                 {/* Password Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="password" className="text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                  <Label htmlFor="password" className="text-sm font-medium text-[#334155]">
                     Parol
                   </Label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] w-4 h-4" />
                     <Input
                       id="password"
                       type={showPassword ? "text" : "password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Kamida 6 belgi"
-                      className="pl-10 pr-10 h-11 border-gray-200 focus:border-indigo-400 focus:ring-indigo-400/20 rounded-xl"
+                      className="pl-10 pr-10 h-11 bg-white/60 backdrop-blur-sm border-[#e2e8f0] focus:border-[#0f172a] focus:ring-[#0f172a]/10 rounded-xl transition-all"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] hover:text-[#475569] transition-colors"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                   {password.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="h-1 bg-gray-100 rounded-full overflow-hidden">
+                    <div className="space-y-1">
+                      <div className="h-1 bg-[#f1f5f9] rounded-full overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${isPasswordStrong ? 'bg-emerald-500' : 'bg-amber-400'}`}
+                          className={`h-full rounded-full transition-all duration-300 ${isPasswordStrong ? 'bg-[#0f172a]' : 'bg-[#94a3b8]'}`}
                           style={{ width: `${passwordStrengthPct}%` }}
                         />
                       </div>
-                      <p className={`text-xs ${isPasswordStrong ? 'text-emerald-600' : 'text-gray-400'}`}>
+                      <p className={`text-xs ${isPasswordStrong ? 'text-[#0f172a]' : 'text-[#94a3b8]'}`}>
                         {isPasswordStrong ? '✓ Parol kuchli' : 'Parol kamida 6 belgidan iborat bo\'lishi kerak'}
                       </p>
                     </div>
@@ -254,31 +266,31 @@ export function Register() {
                 </div>
 
                 {/* Confirm Password Field */}
-                <div className="space-y-2">
-                  <Label htmlFor="confirmPassword" className="text-sm font-medium text-gray-700">
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirmPassword" className="text-sm font-medium text-[#334155]">
                     Parolni tasdiqlang
                   </Label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                    <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] w-4 h-4" />
                     <Input
                       id="confirmPassword"
                       type={showConfirmPassword ? "text" : "password"}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Parolni qayta kiriting"
-                      className="pl-10 pr-10 h-11 border-gray-200 focus:border-indigo-400 focus:ring-indigo-400/20 rounded-xl"
+                      className="pl-10 pr-10 h-11 bg-white/60 backdrop-blur-sm border-[#e2e8f0] focus:border-[#0f172a] focus:ring-[#0f172a]/10 rounded-xl transition-all"
                       required
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 text-[#94a3b8] hover:text-[#475569] transition-colors"
                     >
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
                   {confirmPassword.length > 0 && (
-                    <p className={`text-xs ${doPasswordsMatch ? 'text-emerald-600' : 'text-red-500'}`}>
+                    <p className={`text-xs ${doPasswordsMatch ? 'text-[#0f172a]' : 'text-[#ef4444]'}`}>
                       {doPasswordsMatch ? '✓ Parollar mos' : '✗ Parollar mos emas'}
                     </p>
                   )}
@@ -287,7 +299,7 @@ export function Register() {
                 {/* Submit Button */}
                 <Button
                   type="submit"
-                  className="w-full h-11 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white transition-all rounded-xl shadow-lg shadow-indigo-500/20"
+                  className="w-full h-11 bg-[#0f172a] hover:bg-[#1e293b] text-white transition-all rounded-xl shadow-lg shadow-black/10"
                   disabled={isLoading || !isPasswordStrong || (confirmPassword.length > 0 && !doPasswordsMatch)}
                 >
                   {isLoading ? (
@@ -305,23 +317,23 @@ export function Register() {
               </form>
 
               {/* Login Link */}
-              <div className="mt-6 text-center">
-                <p className="text-sm text-gray-500">
+              <div className="mt-5 text-center">
+                <p className="text-sm text-[#64748b]">
                   Akkountingiz bormi?{' '}
-                  <Link to="/login" className="text-indigo-600 font-medium hover:underline">
+                  <Link to="/login" className="text-[#0f172a] font-medium hover:underline">
                     Kirish
                   </Link>
                 </p>
               </div>
 
               {/* Terms */}
-              <p className="text-xs text-gray-400 text-center mt-6">
+              <p className="text-xs text-[#94a3b8] text-center mt-5">
                 Ro'yxatdan o'tish orqali siz {' '}
-                <Link to="/terms" className="text-gray-600 hover:underline">
+                <Link to="/terms" className="text-[#64748b] hover:text-[#0f172a] transition-colors">
                   foydalanish shartlari
                 </Link>
                 {' '}va{' '}
-                <Link to="/privacy" className="text-gray-600 hover:underline">
+                <Link to="/privacy" className="text-[#64748b] hover:text-[#0f172a] transition-colors">
                   maxfiylik siyosatiga
                 </Link>
                 {' '}rozilik bildirasiz

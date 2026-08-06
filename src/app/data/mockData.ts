@@ -1,18 +1,4 @@
-// mockData.ts
-export interface Lesson {
-  id: string;
-  titleUz: string;
-  titleRu?: string;
-  duration: string;
-  videoUrl: string;
-  test?: {
-    questions: Array<{
-      question: string;
-      options: string[];
-      correctAnswer: number;
-    }>;
-  };
-}
+// data/mockData.ts
 
 export interface Course {
   id: string;
@@ -23,184 +9,131 @@ export interface Course {
   category: 'IT' | 'Excel' | 'English';
   level: 'beginner' | 'intermediate' | 'pro';
   price: number;
-  duration: string;
-  lessons: Lesson[];
   rating: number;
   students: number;
+  duration: string;
   image: string;
-  instructor: string;
-  isFeatured: boolean;
-  youtubeUrl?: string;
   playlistUrl?: string;
+  telegramUrl?: string;
+  isFeatured?: boolean;
+  whatWillLearn?: string[];
+  outcome?: string;
 }
 
 export const mockCourses: Course[] = [
-  // ========== IT KURSI - DARSLARI BOR ==========
   {
     id: '1',
-    title: 'JavaScript asoslari',
-    titleUz: 'JavaScript asoslari',
-    description: 'JavaScript dasturlash tilini noldan boshlab o\'rganing',
-    descriptionUz: 'JavaScript dasturlash tilini noldan boshlab o\'rganing',
-    category: 'IT',
+    title: 'English Language Course',
+    titleUz: 'Ingliz tili kursi',
+    description: 'Complete English language course from beginner to advanced level',
+    descriptionUz: 'Boshlang\'ichdan yuqori darajagacha bo\'lgan to\'liq ingliz tili kursi',
+    category: 'English',
     level: 'beginner',
-    price: 299000,
-    duration: '12 soat',
+    price: 120000,
     rating: 4.8,
-    students: 1250,
-    image: 'https://images.unsplash.com/photo-1579468118864-1b9ea3c0db4a?w=400&h=300&fit=crop',
-    instructor: 'John Doe',
+    students: 12500,
+    duration: '60 soat',
+    image: 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=600&h=400&fit=crop',
+    playlistUrl: 'https://www.youtube.com/watch?v=unEiNX9u1Go&t=73s',
     isFeatured: true,
-    youtubeUrl: 'https://www.youtube.com/embed/PkZNo7MFNFg',
-    lessons: [
-      {
-        id: 'js-1',
-        titleUz: 'Kirish. JavaScript nima?',
-        duration: '15:00',
-        videoUrl: 'https://www.youtube.com/embed/PkZNo7MFNFg'
-      },
-      {
-        id: 'js-2',
-        titleUz: 'O\'zgaruvchilar',
-        duration: '25:00',
-        videoUrl: 'https://www.youtube.com/embed/PkZNo7MFNFg'
-      }
-    ]
+    whatWillLearn: [
+      'Kundalik muloqot uchun zarur so\'zlar va iboralar',
+      'Ingliz tilining asosiy grammatik qoidalari',
+      'To\'g\'ri talaffuz va intonatsiya',
+      'Ish va biznes ingliz tili',
+      'Xat va email yozish qoidalari',
+      'Telefon orqali muloqot qilish',
+      'Sayohat va mehmonxona ingliz tili',
+      'IELTS va TOEFLga tayyorgarlik'
+    ],
+    outcome: 'Ingliz tilida erkin muloqot qila olasiz, ish suhbatlarida qatnasha olasiz, xalqaro sertifikatlarga tayyor bo\'lasiz va dunyo bo\'ylab sayohat qilishda hech qanday to\'siqsiz muloqot qila olasiz'
   },
-
-  // ========== REACT KURSI - DARSLARI YO'Q ==========
   {
     id: '2',
-    title: 'React.js full course',
-    titleUz: 'React.js full kurs',
-    description: 'React bilan zamonaviy web ilovalar yaratish',
-    descriptionUz: 'React bilan zamonaviy web ilovalar yaratish',
+    title: 'React Frontend Course',
+    titleUz: 'React Frontend kursi',
+    description: 'Modern React.js development from zero to hero',
+    descriptionUz: 'Noldan boshlab React.js da zamonaviy veb-ilovalar yaratish',
     category: 'IT',
     level: 'intermediate',
-    price: 399000,
-    duration: '18 soat',
+    price: 250000,
     rating: 4.9,
-    students: 890,
-    image: 'https://images.unsplash.com/photo-1633356122544-f134324a6cee?w=400&h=300&fit=crop',
-    instructor: 'Sarah Johnson',
+    students: 8500,
+    duration: '80 soat',
+    image: 'https://images.unsplash.com/photo-1633356122102-3fe601e05bd2?w=600&h=400&fit=crop',
+    playlistUrl: 'https://www.youtube.com/watch?v=TtPXvEcE11E&t=80s',
     isFeatured: true,
-    youtubeUrl: 'https://www.youtube.com/embed/w7ejDZ8SWv8',
-    playlistUrl: 'https://youtube.com/playlist?list=PLnQvfeVegJcKz8K9m5n5g5k9m5n5g7',
-    lessons: [] // Darslar yo'q
+    whatWillLearn: [
+      'React.js asoslari va hooklar (useState, useEffect)',
+      'Komponentlar arxitekturasi (Props, Children)',
+      'State boshqaruvi (Redux, Context API)',
+      'React Router bilan navigatsiya',
+      'API bilan ishlash (Axios, Fetch)',
+      'Tailwind CSS bilan zamonaviy dizayn',
+      'TypeScript bilan React',
+      'Formalar va validatsiya (React Hook Form)',
+      'Authentication va Authorization',
+      'Real loyihalar (E-commerce, Dashboard)'
+    ],
+    outcome: 'React.js yordamida to\'liq funksional veb-ilovalar yarata olasiz, SPA (Single Page Application) va PWA loyihalarini ishlab chiqa olasiz, IT kompaniyalarida Frontend dasturchi bo\'lib ishlashingiz mumkin. Tashqi ko\'rinishi (UI/UX) jihatdan professional va zamonaviy saytlar yarata olasiz'
   },
-
-  // ========== PYTHON KURSI - DARSLARI YO'Q ==========
   {
     id: '3',
-    title: 'Python dasturlash',
-    titleUz: 'Python dasturlash',
-    description: 'Python bilan backend va data science asoslari',
-    descriptionUz: 'Python bilan backend va data science asoslari',
+    title: 'Backend Development Course',
+    titleUz: 'Backend dasturlash kursi',
+    description: 'Complete backend development with Node.js, Express and MongoDB',
+    descriptionUz: 'Node.js, Express va MongoDB yordamida to\'liq backend dasturlash',
     category: 'IT',
-    level: 'beginner',
-    price: 349000,
-    duration: '20 soat',
-    rating: 4.7,
-    students: 2100,
-    image: 'https://images.unsplash.com/photo-1526379095098-d4fd0be29fe3?w=400&h=300&fit=crop',
-    instructor: 'Mike Ross',
+    level: 'intermediate',
+    price: 280000,
+    rating: 4.8,
+    students: 6200,
+    duration: '100 soat',
+    image: 'https://images.unsplash.com/photo-1627398242454-45a1465c2479?w=600&h=400&fit=crop',
+    playlistUrl: 'https://www.youtube.com/watch?v=jBzwzrDvZ18',
     isFeatured: true,
-    youtubeUrl: 'https://www.youtube.com/embed/kqtD5dpn9C8',
-    playlistUrl: 'https://youtube.com/playlist?list=PLnQvfeVegJcJ5g5x8k9m5n5g5k9m5n6',
-    lessons: [] // Darslar yo'q
+    whatWillLearn: [
+      'Node.js va npm asoslari',
+      'Express.js framework',
+      'REST API yaratish (CRUD)',
+      'MongoDB va Mongoose ODM',
+      'Authentication va Authorization (JWT)',
+      'Password hashing (bcrypt)',
+      'Database modeling va relations',
+      'File upload (Multer)',
+      'Email sending (Nodemailer)',
+      'Deployment va hosting (Heroku, Vercel)',
+      'Full-stack loyihalar'
+    ],
+    outcome: 'Backend dasturchi sifatida ishlay olasiz, API loyihalarini yarata olasiz, ma\'lumotlar bazalari bilan ishlay olasiz, Full-Stack dasturchi bo\'lish yo\'lida muhim qadam qo\'yasiz. O\'z loyihalaringizni hostingga joylashtira olasiz'
   },
-
-  // ========== EXCEL KURSI - DARSLARI BOR ==========
   {
-    id: '6',
-    title: 'Excel dan boshlang\'ich',
-    titleUz: 'Excel dan boshlang\'ich',
-    description: 'Excel ni noldan boshlab o\'rganing',
-    descriptionUz: 'Excel ni noldan boshlab o\'rganing',
+    id: '4',
+    title: 'Excel Course',
+    titleUz: 'Excel kursi',
+    description: 'Complete Excel from beginner to advanced level',
+    descriptionUz: 'Boshlang\'ichdan yuqori darajagacha Excel dasturini o\'rganing',
     category: 'Excel',
     level: 'beginner',
-    price: 199000,
-    duration: '8 soat',
+    price: 0,
     rating: 4.7,
-    students: 3450,
-    image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=400&h=300&fit=crop',
-    instructor: 'Excel Master',
-    isFeatured: true,
-    youtubeUrl: 'https://www.youtube.com/embed/ITkIh3V_8wY',
-    lessons: [
-      {
-        id: 'excel-1',
-        titleUz: 'Excel interfeysi',
-        duration: '15:00',
-        videoUrl: 'https://www.youtube.com/embed/ITkIh3V_8wY'
-      }
-    ]
-  },
-
-  // ========== EXCEL VBA - DARSLARI YO'Q ==========
-  {
-    id: '7',
-    title: 'Excel VBA dasturlash',
-    titleUz: 'Excel VBA dasturlash',
-    description: 'Excel VBA bilan avtomatlashtirish',
-    descriptionUz: 'Excel VBA bilan avtomatlashtirish',
-    category: 'Excel',
-    level: 'intermediate',
-    price: 299000,
-    duration: '12 soat',
-    rating: 4.8,
-    students: 890,
-    image: 'https://images.unsplash.com/photo-1616499370260-485b3e5ed1da?w=400&h=300&fit=crop',
-    instructor: 'VBA Pro',
-    isFeatured: true,
-    playlistUrl: 'https://youtube.com/playlist?list=PLnQvfeVegJcL5g5x8k9m5n5g5k9mExcel2',
-    lessons: [] // Darslar yo'q
-  },
-
-  // ========== INGLIZ TILI KURSI - DARSLARI BOR ==========
-  {
-    id: '10',
-    title: 'Ingliz tili boshlang\'ich',
-    titleUz: 'Ingliz tili boshlang\'ich',
-    description: 'Ingliz tilini noldan boshlab o\'rganing',
-    descriptionUz: 'Ingliz tilini noldan boshlab o\'rganing',
-    category: 'English',
-    level: 'beginner',
-    price: 249000,
-    duration: '30 soat',
-    rating: 4.8,
-    students: 2800,
-    image: 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=400&h=300&fit=crop',
-    instructor: 'Jennifer Smith',
-    isFeatured: true,
-    youtubeUrl: 'https://www.youtube.com/embed/ZXW1gOGuDxo',
-    lessons: [
-      {
-        id: 'eng-1',
-        titleUz: 'Alphabet',
-        duration: '20:00',
-        videoUrl: 'https://www.youtube.com/embed/ZXW1gOGuDxo'
-      }
-    ]
-  },
-
-  // ========== IELTS KURSI - DARSLARI YO'Q ==========
-  {
-    id: '11',
-    title: 'IELTS 7+ preparation',
-    titleUz: 'IELTS 7+ tayyorgarlik',
-    description: 'IELTS imtihoniga to\'liq tayyorgarlik',
-    descriptionUz: 'IELTS imtihoniga to\'liq tayyorgarlik',
-    category: 'English',
-    level: 'intermediate',
-    price: 399000,
+    students: 3200,
     duration: '40 soat',
-    rating: 4.9,
-    students: 1560,
-    image: 'https://images.unsplash.com/photo-1456406644174-8ddd4cd52a06?w=400&h=300&fit=crop',
-    instructor: 'IELTS Expert',
+    image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=600&h=400&fit=crop',
+    telegramUrl: 'https://t.me/+tUldh0rGeyI3ZTY6',
     isFeatured: true,
-    playlistUrl: 'https://youtube.com/playlist?list=PLnQvfeVegJcL5g5x8k9m5n5g5k9mEnglish2',
-    lessons: [] // Darslar yo'q
+    whatWillLearn: [
+      'Excel interfeysi va asosiy funksiyalar',
+      'Ma\'lumotlarni kiritish va formatlash',
+      'Formulalar va funksiyalar (SUM, AVERAGE, IF)',
+      'Ma\'lumotlarni tartiblash va filtrlash',
+      'Diagrammalar va grafiklar yaratish',
+      'PivotTable ( pivot jadvallar)',
+      'Ma\'lumotlar tahlili (Data Analysis)',
+      'VLOOKUP, HLOOKUP va XLOOKUP',
+      'Makroslar va VBA asoslari',
+      'Dashboard yaratish'
+    ],
+    outcome: 'Excel dasturida professional darajada ishlay olasiz, ma\'lumotlarni tahlil qila olasiz, hisobotlar va dashboardlar yarata olasiz, ish joyingizda Excel bo\'yicha mutaxassis bo\'lib qolasiz'
   }
 ];

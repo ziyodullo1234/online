@@ -1,39 +1,50 @@
 import { useNavigate, Link } from 'react-router';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Header } from '../components/Header';
 import { useAuth } from '../context/AuthContext';
 import { mockCourses } from '../data/mockData';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Progress } from '../components/ui/progress';
 import { Button } from '../components/ui/button';
-import { User, Mail, Phone, BookOpen, Award, Camera, Calendar, LogOut, ChevronRight, UploadCloud, Clock, X } from 'lucide-react';
+import { 
+  User, Mail, Phone, BookOpen, Award, Camera, Calendar, 
+  LogOut, ChevronRight, UploadCloud, Clock, X, 
+  GraduationCap, CircleCheck, TrendingUp, Sparkles
+} from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 
 const AVATAR_OPTIONS = [
-  'https://ui-avatars.com/api/?background=6366f1&color=fff&bold=true&size=128&name=User',
-  'https://ui-avatars.com/api/?background=8b5cf6&color=fff&bold=true&size=128&name=Student',
-  'https://ui-avatars.com/api/?background=06b6d4&color=fff&bold=true&size=128&name=Learner',
-  'https://ui-avatars.com/api/?background=10b981&color=fff&bold=true&size=128&name=Member',
+  'https://ui-avatars.com/api/?background=1e293b&color=fff&bold=true&size=128&name=User',
+  'https://ui-avatars.com/api/?background=334155&color=fff&bold=true&size=128&name=Student',
+  'https://ui-avatars.com/api/?background=475569&color=fff&bold=true&size=128&name=Learner',
+  'https://ui-avatars.com/api/?background=64748b&color=fff&bold=true&size=128&name=Member',
 ];
 
 export function Profile() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [showAvatarOptions, setShowAvatarOptions] = useState(false);
-  const [avatar, setAvatar] = useState(AVATAR_OPTIONS[0]);
+  const [avatar, setAvatar] = useState<string>(() => {
+    const savedAvatar = localStorage.getItem('userAvatar');
+    return savedAvatar || AVATAR_OPTIONS[0];
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (avatar) {
+      localStorage.setItem('userAvatar', avatar);
+    }
+  }, [avatar]);
 
   if (!user) {
     navigate('/login');
     return null;
   }
 
-  // Darslari bo'lgan kurslarni filter qilish (faqat darslari bor kurslar)
   const enrolledCourses = mockCourses.filter(c =>
     user.enrolledCourses.includes(c.id) && c.lessons && c.lessons.length > 0
   );
 
-  // "Tez orada" kurslari (darslari yo'q)
   const comingSoonCourses = mockCourses.filter(c =>
     user.enrolledCourses.includes(c.id) && (!c.lessons || c.lessons.length === 0)
   );
@@ -58,246 +69,282 @@ export function Profile() {
     }
   };
 
+  const totalCourses = enrolledCourses.length + comingSoonCourses.length;
+  const completedCourses = enrolledCourses.filter(c => getProgressPercentage(c.id) === 100).length;
+  const totalLessons = enrolledCourses.reduce((acc, c) => acc + (c.lessons?.length || 0), 0);
+  const completedLessons = Object.values(user.progress || {}).reduce((acc, p) => acc + (p.completedLessons?.length || 0), 0);
+  const overallProgress = totalLessons > 0 ? Math.round((completedLessons / totalLessons) * 100) : 0;
+
   return (
-    <div className="min-h-screen bg-slate-50 font-sans pb-12">
+    <div className="min-h-screen bg-[#f8fafc]">
       <Header />
 
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-        {/* Sahifa Sarlavhasi */}
-        <div className="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Mening profilim</h1>
-            <p className="text-slate-500 mt-2">Shaxsiy ma'lumotlaringiz va o'quv jarayoningizni kuzatib boring.</p>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 lg:py-12">
+        {/* Page Header */}
+        <div className="mb-10 lg:mb-12">
+          <div className="flex items-center gap-3 mb-1">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#0f172a] tracking-tight">
+              Profil
+            </h1>
+            <span className="text-xs font-medium text-[#64748b] bg-white px-3 py-1 rounded-full border border-[#e2e8f0]">
+              {user.name}
+            </span>
           </div>
+          <p className="text-[#64748b] text-sm">
+            O'quv jarayoningiz va shaxsiy ma'lumotlaringiz
+          </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
-          {/* Chap ustun - Profil kartasi */}
-          <div className="lg:col-span-4 space-y-6">
-            <Card className="overflow-hidden border-0 shadow-lg shadow-slate-200/50 rounded-2xl">
-              {/* Premium Muqova Gradienti */}
-              <div className="h-32 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 relative overflow-hidden">
-                <div className="absolute inset-0 opacity-20" style={{
-                  backgroundImage: 'radial-gradient(circle at 20% 30%, white 0%, transparent 40%), radial-gradient(circle at 80% 70%, white 0%, transparent 35%)'
+          {/* Profile Card - Left */}
+          <div className="lg:col-span-4">
+            <div className="bg-white rounded-2xl border border-[#e8ecf1] overflow-hidden transition-all duration-300 hover:border-[#d0d5dd]">
+              {/* Cover */}
+              <div className="h-28 bg-gradient-to-r from-[#0f172a] to-[#1e293b] relative">
+                <div className="absolute inset-0 opacity-5" style={{
+                  backgroundImage: `radial-gradient(circle at 20% 30%, #ffffff 0%, transparent 40%), 
+                                   radial-gradient(circle at 80% 70%, #ffffff 0%, transparent 35%)`
                 }} />
               </div>
 
-              <CardContent className="px-6 pb-6 pt-0 relative">
-                {/* Avatar qismi */}
-                <div className="flex flex-col items-center">
-                  <div className="relative -mt-16 mb-4">
-                    <div className="relative group">
-                      <img
-                        src={avatar}
-                        alt={user.name}
-                        className="w-32 h-32 rounded-full object-cover border-4 border-white shadow-md bg-white cursor-pointer transition-transform duration-300 group-hover:scale-105"
-                        onClick={() => setShowAvatarOptions(!showAvatarOptions)}
+              <div className="px-5 pb-6">
+                {/* Avatar */}
+                <div className="relative -mt-14 mb-4">
+                  <div className="relative group inline-block">
+                    <img
+                      src={avatar}
+                      alt={user.name}
+                      className="w-20 h-20 rounded-full border-4 border-white shadow-sm object-cover cursor-pointer transition-all duration-300 group-hover:scale-[1.02] group-hover:shadow-md"
+                      onClick={() => setShowAvatarOptions(!showAvatarOptions)}
+                    />
+                    <button
+                      onClick={() => setShowAvatarOptions(!showAvatarOptions)}
+                      className="absolute bottom-0 right-0 bg-[#0f172a] hover:bg-[#1e293b] rounded-full p-1.5 border-2 border-white transition-all duration-200 hover:scale-105"
+                    >
+                      <Camera className="w-3 h-3 text-white" />
+                    </button>
+                  </div>
+
+                  {/* Avatar Options */}
+                  {showAvatarOptions && (
+                    <div className="absolute top-full left-1/2 -translate-x-1/2 mt-3 bg-white rounded-xl shadow-xl border border-[#e2e8f0] p-4 z-20 w-64 sm:w-72 animate-in fade-in zoom-in duration-200">
+                      <div className="flex items-center justify-between mb-3">
+                        <span className="text-sm font-medium text-[#0f172a]">Rasmni o'zgartirish</span>
+                        <button 
+                          onClick={() => setShowAvatarOptions(false)}
+                          className="text-[#94a3b8] hover:text-[#0f172a] transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-4 gap-2 mb-3">
+                        {AVATAR_OPTIONS.map((opt, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => { setAvatar(opt); setShowAvatarOptions(false); }}
+                            className={`w-12 h-12 rounded-full overflow-hidden border-2 transition-all ${
+                              avatar === opt ? 'border-[#0f172a] shadow-sm' : 'border-transparent hover:border-[#cbd5e1]'
+                            }`}
+                          >
+                            <img src={opt} alt="" className="w-full h-full object-cover" />
+                          </button>
+                        ))}
+                      </div>
+
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileUpload}
+                        className="hidden"
                       />
                       <button
-                        onClick={() => setShowAvatarOptions(!showAvatarOptions)}
-                        className="absolute bottom-1 right-1 bg-indigo-600 hover:bg-indigo-700 transition-colors rounded-full p-2.5 shadow-lg border-2 border-white"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="w-full text-sm text-[#64748b] hover:text-[#0f172a] border border-dashed border-[#cbd5e1] rounded-lg py-2 transition-all hover:border-[#0f172a] hover:bg-[#f8fafc]"
                       >
-                        <Camera className="w-4 h-4 text-white" />
+                        <UploadCloud className="w-4 h-4 inline mr-1.5" />
+                        Yuklash
                       </button>
                     </div>
-
-                    {/* Avatar opsiyalari */}
-                    {showAvatarOptions && (
-                      <div className="absolute top-full mt-3 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl shadow-slate-300/40 p-4 z-20 w-[calc(100vw-2.5rem)] max-w-72 border border-slate-100 animate-in fade-in zoom-in duration-200">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-sm font-semibold text-slate-700">Rasm tanlang</span>
-                          <button onClick={() => setShowAvatarOptions(false)} className="text-slate-400 hover:text-slate-600 p-1 -m-1 rounded-full hover:bg-slate-100 transition-colors">
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="grid grid-cols-4 gap-3 mb-4">
-                          {AVATAR_OPTIONS.map((opt, idx) => (
-                            <button
-                              key={idx}
-                              onClick={() => { setAvatar(opt); setShowAvatarOptions(false); }}
-                              className={`w-14 h-14 rounded-full overflow-hidden transition-all focus:outline-none focus:ring-4 focus:ring-indigo-200 ${
-                                avatar === opt ? 'ring-4 ring-indigo-500' : 'hover:ring-4 hover:ring-indigo-100'
-                              }`}
-                            >
-                              <img src={opt} alt="" className="w-full h-full object-cover" />
-                            </button>
-                          ))}
-                        </div>
-
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={handleFileUpload}
-                          className="hidden"
-                        />
-                        <Button
-                          variant="outline"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="w-full flex items-center justify-center gap-2 border-dashed border-2 hover:bg-indigo-50/50 hover:border-indigo-300 hover:text-indigo-700 transition-colors rounded-xl"
-                        >
-                          <UploadCloud className="w-4 h-4" />
-                          Yuklash
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  <h2 className="text-2xl font-bold text-slate-900">{user.name}</h2>
-                  <Badge className="mt-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200 px-3 py-1">
-                    Faol o'quvchi
-                  </Badge>
+                  )}
                 </div>
 
-                {/* Shaxsiy Ma'lumotlar */}
-                <div className="space-y-1 border-t border-slate-100 mt-6 pt-6">
-                  <div className="flex items-center gap-4 text-slate-600 p-2.5 rounded-xl hover:bg-slate-50 transition-colors">
-                    <div className="bg-white p-2 rounded-lg shadow-sm border border-slate-100 text-indigo-500 shrink-0">
-                      <Mail className="w-4 h-4" />
+                {/* User Info */}
+                <h2 className="text-lg font-bold text-[#0f172a]">
+                  {user.name}
+                </h2>
+                <p className="text-sm text-[#64748b] mb-4">
+                  {user.email}
+                </p>
+
+                <div className="space-y-2 border-t border-[#f1f5f9] pt-4">
+                  <div className="flex items-center gap-3 text-[#475569] px-2 py-1.5 rounded-lg hover:bg-[#f8fafc] transition-colors">
+                    <div className="w-8 h-8 rounded-lg bg-[#f1f5f9] flex items-center justify-center flex-shrink-0">
+                      <Phone className="w-4 h-4 text-[#475569]" />
                     </div>
-                    <span className="text-sm font-medium truncate flex-1 min-w-0">{user.email}</span>
+                    <span className="text-sm">{user.phone || '+998 90 123 45 67'}</span>
                   </div>
-                  <div className="flex items-center gap-4 text-slate-600 p-2.5 rounded-xl hover:bg-slate-50 transition-colors">
-                    <div className="bg-white p-2 rounded-lg shadow-sm border border-slate-100 text-indigo-500 shrink-0">
-                      <Phone className="w-4 h-4" />
+                  <div className="flex items-center gap-3 text-[#475569] px-2 py-1.5 rounded-lg hover:bg-[#f8fafc] transition-colors">
+                    <div className="w-8 h-8 rounded-lg bg-[#f1f5f9] flex items-center justify-center flex-shrink-0">
+                      <Calendar className="w-4 h-4 text-[#475569]" />
                     </div>
-                    <span className="text-sm font-medium">{user.phone || '+998 90 123 45 67'}</span>
+                    <span className="text-sm">2024 yildan beri</span>
                   </div>
-                  <div className="flex items-center gap-4 text-slate-600 p-2.5 rounded-xl hover:bg-slate-50 transition-colors">
-                    <div className="bg-white p-2 rounded-lg shadow-sm border border-slate-100 text-indigo-500 shrink-0">
-                      <Calendar className="w-4 h-4" />
+                  <div className="flex items-center gap-3 text-[#475569] px-2 py-1.5 rounded-lg hover:bg-[#f8fafc] transition-colors">
+                    <div className="w-8 h-8 rounded-lg bg-[#f1f5f9] flex items-center justify-center flex-shrink-0">
+                      <BookOpen className="w-4 h-4 text-[#475569]" />
                     </div>
-                    <span className="text-sm font-medium">A'zo bo'lgan vaqti: 2024</span>
-                  </div>
-                  <div className="flex items-center gap-4 text-slate-600 p-2.5 rounded-xl hover:bg-slate-50 transition-colors">
-                    <div className="bg-white p-2 rounded-lg shadow-sm border border-slate-100 text-indigo-500 shrink-0">
-                      <BookOpen className="w-4 h-4" />
-                    </div>
-                    <span className="text-sm font-medium">{enrolledCourses.length + comingSoonCourses.length} ta kurs</span>
+                    <span className="text-sm">{totalCourses} ta kurs</span>
                   </div>
                 </div>
 
-                {/* Chiqish tugmasi */}
-                <Button
-                  variant="ghost"
-                  className="w-full mt-6 text-red-600 hover:text-red-700 hover:bg-red-50 rounded-xl"
+                <button
                   onClick={() => logout()}
+                  className="w-full mt-6 text-sm text-[#ef4444] hover:text-[#dc2626] hover:bg-[#fef2f2] rounded-lg py-2.5 transition-all font-medium"
                 >
-                  <LogOut className="w-4 h-4 mr-2" />
-                  Hisobdan chiqish
-                </Button>
-              </CardContent>
-            </Card>
+                  <LogOut className="w-4 h-4 inline mr-2" />
+                  Chiqish
+                </button>
+              </div>
+            </div>
+
+            {/* Stats Grid */}
+            <div className="grid grid-cols-2 gap-3 mt-6">
+              {[
+                { label: 'Kurslar', value: totalCourses, icon: BookOpen },
+                { label: 'Tugallangan', value: completedCourses, icon: Award },
+                { label: 'Darslar', value: completedLessons, icon: GraduationCap },
+                { label: 'Progress', value: `${overallProgress}%`, icon: TrendingUp },
+              ].map((stat, idx) => (
+                <div 
+                  key={idx}
+                  className="bg-white rounded-xl border border-[#e8ecf1] p-4 text-center transition-all duration-300 hover:border-[#d0d5dd] hover:shadow-sm"
+                >
+                  <div className="text-xl font-bold text-[#0f172a]">{stat.value}</div>
+                  <div className="text-[10px] text-[#64748b] mt-0.5 tracking-wide">{stat.label}</div>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* O'ng ustun - Kurslar ro'yxati */}
-          <div className="lg:col-span-8 space-y-6">
-            {/* Kurslar kartasi */}
-            <Card className="border-0 shadow-lg shadow-slate-200/50 rounded-2xl">
-              <CardHeader className="border-b border-slate-100 pb-6">
-                <CardTitle className="text-xl font-bold flex items-center gap-2">
-                  <BookOpen className="w-5 h-5 text-indigo-500" />
-                  Mening kurslarim
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-6">
+          {/* Courses - Right */}
+          <div className="lg:col-span-8">
+            <div className="bg-white rounded-2xl border border-[#e8ecf1] overflow-hidden transition-all duration-300 hover:border-[#d0d5dd]">
+              <div className="px-5 sm:px-7 py-4 sm:py-5 border-b border-[#f1f5f9]">
+                <h3 className="text-base font-semibold text-[#0f172a] flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-lg bg-[#f1f5f9] flex items-center justify-center">
+                    <GraduationCap className="w-4 h-4 text-[#0f172a]" />
+                  </span>
+                  Kurslarim
+                  <span className="text-xs font-normal text-[#64748b] ml-1">
+                    ({totalCourses})
+                  </span>
+                </h3>
+              </div>
 
+              <div className="p-5 sm:p-7">
                 {enrolledCourses.length === 0 && comingSoonCourses.length === 0 ? (
-                  // Bo'sh holat (Empty State)
-                  <div className="text-center py-16 px-4 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50">
-                    <div className="bg-white w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm">
-                      <BookOpen className="w-10 h-10 text-slate-300" />
+                  <div className="text-center py-16">
+                    <div className="w-16 h-16 rounded-full bg-[#f1f5f9] flex items-center justify-center mx-auto mb-4">
+                      <BookOpen className="w-8 h-8 text-[#94a3b8]" />
                     </div>
-                    <h3 className="text-lg font-semibold text-slate-900 mb-2">Hali kurslar yo'q</h3>
-                    <p className="text-slate-500 mb-6 max-w-sm mx-auto">Siz hali birorta kursga yozilmagansiz. Bilimingizni oshirish uchun yangi kurslarni kashf eting.</p>
+                    <h4 className="text-base font-medium text-[#0f172a] mb-1">Kurslar topilmadi</h4>
+                    <p className="text-sm text-[#64748b] mb-5">Hali birorta kursga yozilmagansiz</p>
                     <Link to="/courses">
-                      <Button className="bg-indigo-600 hover:bg-indigo-700 text-white px-8 rounded-xl">
+                      <button className="text-sm bg-[#0f172a] text-white px-6 py-2 rounded-lg hover:bg-[#1e293b] transition-all hover:shadow-sm">
                         Kurslarni ko'rish
-                      </Button>
+                      </button>
                     </Link>
                   </div>
                 ) : (
-                  // Kurslar ro'yxati
-                  <div className="space-y-8">
-                    {/* Faol kurslar */}
+                  <div className="space-y-7">
+                    {/* Active Courses */}
                     {enrolledCourses.length > 0 && (
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4 flex items-center gap-2">
-                          <BookOpen className="w-4 h-4 text-indigo-500" />
-                          Faol kurslar
-                        </h3>
-                        <div className="grid grid-cols-1 gap-5">
+                        <h4 className="text-xs font-medium text-[#64748b] uppercase tracking-wider mb-3.5 flex items-center gap-2">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          Faol kurslar ({enrolledCourses.length})
+                        </h4>
+                        <div className="space-y-3.5">
                           {enrolledCourses.map((course) => {
                             const progress = getProgressPercentage(course.id);
                             const completedCount = user.progress[course.id]?.completedLessons.length || 0;
                             const hasCertificate = user.progress[course.id]?.certificateIssued;
 
                             return (
-                              <div
+                              <div 
                                 key={course.id}
-                                className="group bg-white border border-slate-100 rounded-2xl p-5 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-100/40 transition-all duration-300 hover:-translate-y-1"
+                                className="border border-[#e8ecf1] rounded-xl p-4 transition-all duration-300 hover:border-[#cbd5e1] hover:shadow-sm"
                               >
-                                <div className="flex flex-col sm:flex-row gap-5 items-start">
-                                  {/* Kurs Rasmi */}
-                                  <div className="relative shrink-0 overflow-hidden rounded-xl">
+                                <div className="flex flex-col sm:flex-row gap-4">
+                                  <div className="relative w-full sm:w-24 h-24 flex-shrink-0 rounded-lg overflow-hidden bg-[#f1f5f9]">
                                     <img
                                       src={course.image}
                                       alt={course.titleUz}
-                                      className="w-full sm:w-32 h-32 sm:h-24 object-cover transition-transform duration-500 group-hover:scale-110"
+                                      className="w-full h-full object-cover"
+                                      onError={(e) => {
+                                        (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?background=0f172a&color=fff&size=96&name=${course.titleUz.charAt(0)}`;
+                                      }}
                                     />
                                     {progress === 100 && (
-                                      <div className="absolute inset-0 bg-emerald-500/20 backdrop-blur-[2px] flex items-center justify-center">
-                                        <div className="bg-white p-1.5 rounded-full shadow-sm">
-                                          <Award className="w-5 h-5 text-emerald-600" />
-                                        </div>
+                                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center backdrop-blur-[1px]">
+                                        <CircleCheck className="w-8 h-8 text-white" />
                                       </div>
                                     )}
                                   </div>
 
-                                  {/* Kurs Ma'lumotlari */}
-                                  <div className="flex-1 w-full min-w-0">
-                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
-                                      <div className="min-w-0">
-                                        <h3 className="font-bold text-lg text-slate-900 group-hover:text-indigo-600 transition-colors line-clamp-1">{course.titleUz}</h3>
-                                        <p className="text-sm text-slate-500 font-medium truncate">{course.instructor}</p>
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1.5">
+                                      <div>
+                                        <h5 className="font-semibold text-[#0f172a] truncate text-sm">
+                                          {course.titleUz}
+                                        </h5>
+                                        <p className="text-xs text-[#64748b]">{course.instructor}</p>
                                       </div>
                                       {hasCertificate && (
-                                        <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 whitespace-nowrap self-start">
-                                          <Award className="w-3 h-3 mr-1.5" />
+                                        <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2.5 py-1 rounded-full flex items-center gap-1 flex-shrink-0 border border-emerald-100">
+                                          <Award className="w-3 h-3" />
                                           Sertifikat
-                                        </Badge>
+                                        </span>
                                       )}
                                     </div>
 
-                                    {/* Progress bar */}
-                                    <div className="mt-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                                      <div className="flex justify-between text-sm mb-2">
-                                        <span className="text-slate-600 font-medium">Jarayon</span>
-                                        <span className="font-bold text-indigo-600">{progress}%</span>
+                                    <div className="mt-3">
+                                      <div className="flex items-center justify-between text-xs mb-1">
+                                        <span className="text-[#64748b]">Progress</span>
+                                        <span className="font-medium text-[#0f172a]">{progress}%</span>
                                       </div>
-                                      <Progress value={progress} className="h-2 bg-slate-200" />
-                                      <div className="text-xs text-slate-500 mt-2 font-medium">
-                                        Bajarildi: {completedCount} / {course.lessons?.length || 0} dars
+                                      <div className="w-full h-1.5 bg-[#f1f5f9] rounded-full overflow-hidden">
+                                        <div 
+                                          className="h-full bg-[#0f172a] rounded-full transition-all duration-500"
+                                          style={{ width: `${progress}%` }}
+                                        />
+                                      </div>
+                                      <div className="text-[10px] text-[#94a3b8] mt-1.5">
+                                        {completedCount} / {course.lessons?.length || 0} dars
                                       </div>
                                     </div>
 
-                                    {/* Tugmalar */}
-                                    <div className="flex flex-wrap gap-3 mt-4">
-                                      <Button
+                                    <div className="flex flex-wrap gap-2 mt-3">
+                                      <button
                                         disabled
-                                        className={`w-full sm:w-auto rounded-xl ${progress === 100 ? 'bg-slate-300' : 'bg-indigo-300'} text-white cursor-not-allowed hover:bg-slate-300`}
+                                        className={`text-xs px-4 py-1.5 rounded-lg transition-all ${
+                                          progress === 100
+                                            ? 'bg-[#f1f5f9] text-[#94a3b8] cursor-not-allowed'
+                                            : 'bg-[#0f172a] text-white hover:bg-[#1e293b]'
+                                        }`}
                                       >
-                                        {progress === 100 ? 'Takrorlash' : 'Davom ettirish'}
-                                        <ChevronRight className="w-4 h-4 ml-1" />
-                                      </Button>
-
+                                        {progress === 100 ? 'Takrorlash' : 'Davom etish'}
+                                      </button>
                                       {hasCertificate && (
-                                        <Button disabled variant="outline" className="w-full sm:w-auto border-emerald-200 text-emerald-400 cursor-not-allowed rounded-xl">
-                                          <Award className="w-4 h-4 mr-2" />
-                                          Sertifikatni ko'rish
-                                        </Button>
+                                        <button
+                                          disabled
+                                          className="text-xs border border-[#e2e8f0] px-4 py-1.5 rounded-lg text-[#64748b] cursor-not-allowed hover:border-[#cbd5e1] transition-all"
+                                        >
+                                          Sertifikat
+                                        </button>
                                       )}
                                     </div>
                                   </div>
@@ -309,61 +356,52 @@ export function Profile() {
                       </div>
                     )}
 
-                    {/* Tez orada kurslari */}
+                    {/* Coming Soon */}
                     {comingSoonCourses.length > 0 && (
                       <div>
-                        <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4 flex items-center gap-2">
-                          <Clock className="w-4 h-4 text-amber-500" />
-                          Tez orada qo'shiladigan kurslar
-                        </h3>
-                        <div className="grid grid-cols-1 gap-5">
+                        <h4 className="text-xs font-medium text-[#64748b] uppercase tracking-wider mb-3.5 flex items-center gap-2">
+                          <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                          Tez orada ({comingSoonCourses.length})
+                        </h4>
+                        <div className="space-y-3.5">
                           {comingSoonCourses.map((course) => (
-                            <div
+                            <div 
                               key={course.id}
-                              className="group bg-white border border-slate-100 rounded-2xl p-5 hover:border-amber-200 hover:shadow-lg transition-all duration-300"
+                              className="border border-[#e8ecf1] rounded-xl p-4 opacity-75 transition-all duration-300 hover:opacity-100 hover:border-[#cbd5e1]"
                             >
-                              <div className="flex flex-col sm:flex-row gap-5 items-start">
-                                {/* Kurs Rasmi */}
-                                <div className="relative shrink-0 overflow-hidden rounded-xl">
+                              <div className="flex flex-col sm:flex-row gap-4">
+                                <div className="relative w-full sm:w-24 h-24 flex-shrink-0 rounded-lg overflow-hidden bg-[#f1f5f9]">
                                   <img
                                     src={course.image}
                                     alt={course.titleUz}
-                                    className="w-full sm:w-32 h-32 sm:h-24 object-cover"
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      (e.target as HTMLImageElement).src = `https://ui-avatars.com/api/?background=475569&color=fff&size=96&name=${course.titleUz.charAt(0)}`;
+                                    }}
                                   />
-                                  <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-                                    <div className="bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1">
-                                      <Clock className="w-3 h-3" />
+                                  <div className="absolute inset-0 bg-black/50 flex items-center justify-center backdrop-blur-[1px]">
+                                    <span className="text-[10px] font-medium text-white bg-black/60 px-2.5 py-1 rounded-full">
+                                      <Clock className="w-3 h-3 inline mr-1" />
                                       Tez orada
-                                    </div>
+                                    </span>
                                   </div>
                                 </div>
 
-                                {/* Kurs Ma'lumotlari */}
-                                <div className="flex-1 w-full min-w-0">
-                                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
-                                    <div className="min-w-0">
-                                      <h3 className="font-bold text-lg text-slate-900 line-clamp-1">{course.titleUz}</h3>
-                                      <p className="text-sm text-slate-500 font-medium truncate">{course.instructor}</p>
-                                    </div>
-                                    <Badge className="bg-amber-50 text-amber-700 border-amber-200 whitespace-nowrap self-start">
-                                      <Clock className="w-3 h-3 mr-1.5" />
-                                      Tayyorlanmoqda
-                                    </Badge>
-                                  </div>
-
-                                  <p className="text-sm text-slate-500 mt-2">
-                                    Darslar hozirda tayyorlanmoqda. Tez orada qo'shiladi.
+                                <div className="flex-1 min-w-0">
+                                  <h5 className="font-semibold text-[#0f172a] truncate text-sm">
+                                    {course.titleUz}
+                                  </h5>
+                                  <p className="text-xs text-[#64748b]">{course.instructor}</p>
+                                  <p className="text-xs text-[#94a3b8] mt-2">
+                                    Darslar tayyorlanmoqda
                                   </p>
-
-                                  <div className="flex flex-wrap gap-3 mt-4">
-                                    <Button
-                                      disabled
-                                      className="w-full sm:w-auto cursor-not-allowed bg-slate-200 text-slate-500 rounded-xl hover:bg-slate-200"
-                                    >
-                                      Kuting
-                                      <Clock className="w-4 h-4 ml-1" />
-                                    </Button>
-                                  </div>
+                                  <button
+                                    disabled
+                                    className="mt-3 text-xs bg-[#f1f5f9] text-[#94a3b8] px-4 py-1.5 rounded-lg cursor-not-allowed transition-all"
+                                  >
+                                    <Clock className="w-3.5 h-3.5 inline mr-1.5" />
+                                    Kuting
+                                  </button>
                                 </div>
                               </div>
                             </div>
@@ -373,12 +411,12 @@ export function Profile() {
                     )}
                   </div>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           </div>
 
         </div>
-      </div>
+      </main>
     </div>
   );
 }
