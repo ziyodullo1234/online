@@ -99,11 +99,11 @@ interface ProfileUser {
 
 /** Yozilish sahifasida band qilingan joylar */
 const readPlaces = () => {
-  let bookings: Record<string, unknown> = {};
+  let bookings: Record<string, { sent?: boolean } | undefined> = {};
   try {
     bookings = JSON.parse(localStorage.getItem('lms_bookings') ?? '{}') ?? {};
   } catch { /* yozuv buzilgan bo'lsa, ro'yxat bo'sh ko'rinadi */ }
-  return DIRECTIONS.filter((d) => bookings[d.id]);
+  return DIRECTIONS.filter((d) => bookings[d.id]).map((d) => ({ ...d, sent: Boolean(bookings[d.id]?.sent) }));
 };
 
 /** Element ekranga kirganda bir marta true bo'ladi */
@@ -388,7 +388,7 @@ export function Profile() {
                   : enrolled.length
                     ? `${enrolled.length} ta kursda o'qiyapsiz.${total > 0 ? ` ${total} ta darsdan ${done} tasini tugatdingiz.` : ''}`
                     : places.length
-                      ? `${places.length} ta kursda joyingiz band. Ochilishi bilan boshlaysiz.`
+                      ? `${places.length} ta kursga ertaroq yozilgansiz. Ochilishini kuting.`
                       : played === GAMES.length
                         ? "Kurslar tez orada ochiladi. Naqshingiz esa allaqachon to'liq bo'yalgan."
                         : "Kurslar tez orada ochiladi. Ungacha o'yin o'ynab, naqshingizni bo'yang."}
@@ -425,7 +425,7 @@ export function Profile() {
                     <span className="text-lg font-bold">Tez orada</span>
                     <span>
                       <span className="block text-4xl font-extrabold leading-none tracking-[-0.03em] sm:text-5xl">{d.name}</span>
-                      <span className="mt-3 flex items-center gap-2 text-lg font-bold"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> Joyingiz band</span>
+                      <span className="mt-3 flex items-center gap-2 text-lg font-bold"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> {d.sent ? "So'rov yuborilgan" : 'Tasdiqlash kerak'}</span>
                     </span>
                   </Link>
                 </li>

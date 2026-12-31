@@ -1,12 +1,12 @@
-import { CSSProperties, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { CSSProperties, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { Check, CreditCard, MessageSquare, Phone, Smartphone } from 'lucide-react';
 import { Header } from '../components/Header';
-import { CourseImage } from '../components/CourseImage';
 import { MessagePage } from '../components/MessagePage';
 import { courses, formatPrice, getLevelName } from '../components/courseMeta';
+import { CENTER, makeLayers, starShape } from '../components/rosette';
 import { useAuth } from '../context/AuthContext';
-import { CourseGate, DIRECTIONS, PHONE } from './Courses';
+import { Direction, DIRECTIONS, Logo, PHONE } from './Courses';
 import '../styles/premium.css';
 
 // Click yoki Payme bilan shartnoma tuzgach, ular bergan raqamlarni shu yerga yozing.
@@ -27,7 +27,12 @@ const METHODS = [
   { id: 'payme', name: 'Payme', text: 'Mobil ilova orqali', icon: Smartphone, ready: Boolean(PAYME.merchantId) },
 ] as const;
 
-interface Booking { order: string; course: string; name: string; phone: string; method: string; price: number | null; at: string }
+interface Booking { order: string; course: string; name: string; phone: string; method: string; price: number | null; at: string;
+  /** Xabar o'quv markaziga yetib borgan */
+  sent?: boolean;
+  /** Click yoki Payme sahifasiga o'tkazilgan. To'langan-to'lanmaganini faqat server biladi. */
+  redirected?: boolean;
+}
 
 const readBookings = (): Record<string, Booking> => {
   try {
@@ -83,17 +88,107 @@ const isPhone = (value: string) => {
 
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
 const payStyles = `
+.y-page { background: var(--room); color: var(--ink); }
+.y-star { clip-path: polygon(50% 0, 64.6% 14.6%, 85.4% 14.6%, 85.4% 35.4%, 100% 50%, 85.4% 64.6%, 85.4% 85.4%, 64.6% 85.4%, 50% 100%, 35.4% 85.4%, 14.6% 85.4%, 14.6% 64.6%, 0 50%, 14.6% 35.4%, 14.6% 14.6%, 35.4% 14.6%); }
+
+.y-ticket { container-type: inline-size; color: var(--room); }
+.y-part { background: var(--ink); padding: clamp(1.35rem, 6cqw, 2.5rem); mask-composite: intersect; }
+.y-top { border-radius: 1.75rem 1.75rem 0 0; mask-image: radial-gradient(circle 15px at 0 100%, #0000 96%, #000), radial-gradient(circle 15px at 100% 100%, #0000 96%, #000); }
+.y-stub { border-radius: 0 0 1.75rem 1.75rem; mask-image: radial-gradient(circle 15px at 0 0, #0000 96%, #000), radial-gradient(circle 15px at 100% 0, #0000 96%, #000); transform-origin: 0 0; transition: transform 1s ${EASE} .15s; }
+.y-stub::before { content: ''; position: absolute; top: -1.5px; left: 26px; right: 26px; border-top: 3px dashed var(--room); }
+.y-ticket.is-torn .y-stub { transform: translateY(16px) rotate(2.2deg); }
+.y-title { font-size: min(6.5rem, calc(88cqw / (var(--len) * .58))); }
+.y-phone { font-size: clamp(1rem, 5.6cqw, 1.5rem); }
+.y-seal { right: clamp(1.1rem, 5cqw, 2.25rem); top: 1.4rem; width: 6rem; height: 6rem; }
+@media (min-width: 640px) { .y-seal { top: auto; bottom: 2.25rem; width: 11rem; height: 11rem; } }
+.y-blank { display: block; height: 1.5em; border-bottom: 2px dashed currentColor; opacity: .55; }
+.y-layer { transform-box: view-box; transform-origin: 200px 200px; transition: transform 1.1s ${EASE}; }
+.y-layer path { transition: d .8s ${EASE}; }
+
 .premium .y-input:focus-visible { outline: none; border-color: #2443A8; box-shadow: 0 0 0 4px #C9D7F7; }
-.y-method { transition: background-color .4s ease, border-color .4s ease, color .4s ease, transform .6s ${EASE}; }
-.y-method:hover { transform: translateY(-4px); }
-.y-mark { transition: transform .5s ${EASE}; }
+.y-method { transition: background-color .4s ease, border-color .4s ease, color .4s ease; }
+.y-method.is-on { background: var(--room); border-color: var(--room); color: var(--ink); }
+.y-mark { background: var(--ink); color: var(--room); transition: transform .5s ${EASE}; }
+.y-go { background: var(--room); color: var(--ink); transition: transform .5s ${EASE}; }
+.y-go:hover:not(:disabled) { transform: scale(1.025); }
+
 @media (prefers-reduced-motion: no-preference) {
-  .y-rise { animation: y-rise 1s ${EASE} backwards; }
+  .y-print { animation: y-print 1.5s cubic-bezier(.3, .7, .2, 1) backwards; }
+  .y-stamp { animation: y-stamp .6s cubic-bezier(.6, 0, .3, 1.25) .55s backwards; }
+  .y-swap { animation: y-swap .8s ${EASE} backwards; }
+  .y-wait { animation: y-wait 1.1s linear infinite; }
 }
-@media (prefers-reduced-motion: reduce) { .y-method, .y-mark { transition: none; } }
-@keyframes y-rise { from { opacity: 0; transform: translateY(32px); } }
+@media (prefers-reduced-motion: reduce) { .y-stub, .y-layer, .y-layer path, .y-method, .y-mark, .y-go { transition: none; } }
+@keyframes y-print { from { transform: translateY(calc(-100% - 80px)); } }
+@keyframes y-stamp { from { opacity: 0; transform: scale(3) rotate(-50deg); } }
+@keyframes y-swap { from { opacity: 0; transform: translateX(40px); } }
+@keyframes y-wait { to { transform: rotate(360deg); } }
 `;
-const rise = (delay: number): CSSProperties => ({ animationDelay: `${delay}s` });
+
+const CORE = starShape(8, 74, 0.7654);
+
+/** Muhr: ismdan chiqadigan naqsh, profildagi bilan bir xil shaklda, chipta rangida */
+function Seal({ seed, typed, done, sent }: { seed: string; typed: number; done: boolean; sent: boolean }) {
+  const text = seed.trim();
+  const layers = useMemo(() => makeLayers(text || 'erkinov').slice(0, 6), [text]);
+  const initials = text.split(/\s+/).map((word) => word[0] ?? '').slice(0, 2).join('').toUpperCase() || 'E';
+  return (
+    <svg viewBox="0 0 400 400" aria-hidden="true" className={`block h-full w-full overflow-visible ${done ? 'y-stamp' : ''}`}>
+      {layers.map((l, i) => (
+        <g key={i} className="y-layer" style={{ transform: `rotate(${(l.base + (typed * 6 + (done ? 45 : 0)) * l.turn).toFixed(1)}deg)` }}>
+          <path d={l.path} fill={i % 2 ? 'var(--ink)' : 'var(--room)'} style={{ d: `path("${l.path}")` } as CSSProperties} />
+        </g>
+      ))}
+      <path d={CORE} fill="var(--room)" />
+      {sent
+        ? <path d="M168 202l22 22 44-46" fill="none" stroke="var(--ink)" strokeWidth="15" />
+        : <text x={CENTER} y="217" textAnchor="middle" fontSize="48" fontWeight="800" letterSpacing="-2" fill="var(--ink)">{initials}</text>}
+    </svg>
+  );
+}
+
+interface TicketProps {
+  title: string;
+  about: string;
+  status: string;
+  direction?: Direction;
+  name: string;
+  phone: string;
+  rows: [string, string][];
+  /** Berilsa, chipta yirtiladi va muhr uriladi */
+  order?: string;
+  /** So'rov yetib borgan: muhrda belgi chiqadi */
+  sent?: boolean;
+}
+
+function Ticket({ title, about, status, direction, name, phone, rows, order, sent = false }: TicketProps) {
+  const filled = (value: string) => value || <span className="y-blank"><span className="sr-only">kiritilmagan</span></span>;
+  return (
+    <section aria-label="Chiptangiz" className="y-print w-full max-w-[600px]">
+      <div className={`y-ticket ${order ? 'is-torn' : ''}`}>
+        <div className="y-part y-top">
+          <div className="flex items-start justify-between gap-4">
+            <p className="pt-1 text-lg font-semibold leading-snug sm:text-xl">{about}<br />{status}</p>
+            <span className="y-star flex h-20 w-20 shrink-0 items-center justify-center sm:h-28 sm:w-28" style={{ background: 'var(--room)', color: 'var(--ink)' }}>
+              {direction ? <Logo direction={direction} className="h-9 w-9 sm:h-12 sm:w-12" /> : <span aria-hidden="true" className="text-4xl font-extrabold">{title[0]}</span>}
+            </span>
+          </div>
+          <h2 className="y-title mt-3 font-extrabold leading-[1.02] tracking-[-0.045em] sm:mt-10" style={{ '--len': Math.min(16, Math.max(6, title.length)) } as CSSProperties}>{title}</h2>
+        </div>
+        <div className="y-part y-stub relative">
+          <dl className="grid gap-3 sm:gap-4 sm:pr-48">
+            <div className="pr-24 sm:pr-0"><dt className="text-[15px]">Ism</dt><dd className="text-xl font-extrabold leading-snug [overflow-wrap:anywhere] sm:text-2xl">{filled(name)}</dd></div>
+            <div className="pr-24 sm:pr-0"><dt className="text-[15px]">Telefon</dt><dd className="y-phone whitespace-nowrap font-extrabold leading-snug">{filled(phone)}</dd></div>
+            <div className="flex flex-wrap gap-x-6 gap-y-3 sm:gap-x-8">
+              {rows.map(([label, value]) => <div key={label}><dt className="text-[15px]">{label}</dt><dd className="text-[17px] font-bold sm:text-lg">{value}</dd></div>)}
+            </div>
+          </dl>
+          <div className="y-seal absolute"><Seal key={order ?? 'form'} seed={name} typed={name.length + phone.length} done={Boolean(order)} sent={sent} /></div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function TextField({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
   return (
@@ -107,6 +202,7 @@ function TextField({ id, label, error, children }: { id: string; label: string; 
 
 export function Payment() {
   const { courseId = '' } = useParams<{ courseId: string }>();
+  if (!courseId) return <Navigate to="/courses" replace />;
   // Boshqa kursga o'tilganda forma yangidan boshlanadi
   return <PaymentForm key={courseId} courseId={courseId} />;
 }
@@ -121,7 +217,6 @@ function PaymentForm({ courseId }: { courseId: string }) {
   const [submitted, setSubmitted] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [booking, setBooking] = useState<Booking | null>(() => readBookings()[courseId] ?? null);
-  const [sent, setSent] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const alive = useRef(true);
 
@@ -177,82 +272,81 @@ function PaymentForm({ courseId }: { courseId: string }) {
       at: new Date().toISOString(),
     };
     saveBooking(courseId, next);
-    const delivered = await notifyTelegram(next);
+    next.sent = await notifyTelegram(next);
+    next.redirected = canPay;
+    saveBooking(courseId, next);
     if (canPay) {
       window.location.assign(checkoutUrl(method, price, next.order));
       return;
     }
     if (!alive.current) return;
-    setSent(delivered);
     setBooking(next);
     setProcessing(false);
     window.scrollTo({ top: 0 });
     window.setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 0);
   };
 
-  const facts = [
-    ['Kurs', direction?.about ?? getLevelName(course!.level)],
-    ['Holati', direction ? 'Tez orada ochiladi' : course!.duration],
-  ].filter(([, value]) => value);
-
   const smsText = booking && `Assalomu alaykum! ${booking.course} kursiga ertaroq yozildim. Ism: ${booking.name}. Buyurtma: ${booking.order}`;
   const input = 'y-input h-14 w-full rounded-2xl border-2 bg-white px-5 text-lg transition-[border-color,box-shadow] duration-300';
   const tone = (error?: string) => (error ? 'border-[#C2342B]' : 'border-[#A9B6D3] hover:border-[#6F80AB]');
 
+  const theme = { '--room': direction?.room ?? '#2443A8', '--ink': direction?.ink ?? '#FFFFFF' } as CSSProperties;
+  const phoneTyped = phone.replace(/\D/g, '').length > 3 ? phone : '';
+  const rows: [string, string][] = [
+    ['Narxi', price === null ? "Tez orada e'lon qilinadi" : formatPrice(price)],
+    ...(isFree ? [] : [["To'lov", booking?.method ?? chosen.name] as [string, string]]),
+    ...(booking ? [['Buyurtma', booking.order] as [string, string]] : []),
+  ];
+
   return (
-    <div className="premium min-h-screen">
+    <div className="premium min-h-screen" style={{ ...theme, background: 'var(--room)' }}>
       <style>{payStyles}</style>
       <Header />
-      <main className="grid lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[1.25fr_1fr]">
-        <aside className="overflow-clip bg-[#101B4D] text-white lg:order-2">
-          <div className="mx-auto grid max-w-[600px] grid-cols-[136px_1fr] items-center gap-x-6 px-5 py-8 sm:grid-cols-[200px_1fr] sm:gap-x-10 sm:px-10 lg:sticky lg:flex lg:max-w-[460px] lg:flex-col lg:top-16 lg:min-h-[calc(100vh-4rem)] lg:items-stretch lg:justify-center lg:py-12">
-            <div className="y-rise row-span-2 w-full lg:mx-auto lg:w-[240px]">
-              {direction ? <CourseGate direction={direction} open={Boolean(booking) || agreed} /> : <CourseImage course={course!} className="h-36 w-full rounded-2xl lg:h-44" />}
-            </div>
-            <h2 className="y-rise self-end text-3xl sm:text-4xl lg:mt-6 lg:self-auto lg:text-center font-extrabold tracking-[-0.03em]" style={rise(0.1)}>{title}</h2>
-            <dl className="y-rise mt-2 space-y-3 self-start lg:mt-6 lg:self-auto lg:text-lg" style={rise(0.18)}>
-              {facts.map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-4"><dt className="hidden text-[#B9C7EE] lg:block">{label}</dt><dd className="font-semibold lg:text-right">{value}</dd></div>
-              ))}
-              {booking && <div className="flex flex-wrap justify-between gap-x-4"><dt className="text-[#B9C7EE]">Buyurtma raqami</dt><dd className="font-semibold tabular-nums">{booking.order}</dd></div>}
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 border-t-2 border-dashed border-[#3F56A8] pt-3 lg:pt-5">
-                <dt>Narxi</dt>
-                <dd className={`font-extrabold tracking-tight text-[#F4B942] lg:text-right ${price === null ? 'lg:text-lg' : 'text-2xl lg:text-3xl'}`}>{price === null ? "Tez orada e'lon qilinadi" : formatPrice(price)}</dd>
-              </div>
-            </dl>
+      <main className="y-page overflow-clip">
+        <div className="mx-auto grid max-w-[1440px] lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1.1fr_1fr] lg:gap-10 lg:px-10 lg:py-8 xl:gap-16">
+          <div className="flex justify-center px-5 pb-12 pt-6 sm:pb-16 sm:pt-10 lg:sticky lg:top-16 lg:min-h-[calc(100svh-8rem)] lg:items-center lg:self-start lg:p-0">
+            <Ticket
+              title={title} direction={direction} rows={rows} order={booking?.order} sent={booking?.sent}
+              about={direction?.about ?? getLevelName(course!.level)}
+              status={direction ? 'Tez orada ochiladi' : course!.duration}
+              name={(booking?.name ?? name).trim()} phone={booking?.phone ?? phoneTyped}
+            />
           </div>
-        </aside>
 
-        <div className="flex justify-center px-5 py-12 sm:px-10 lg:items-center lg:py-16">
-          {booking ? (
-            <section className="w-full max-w-[600px]" aria-live="polite">
-              <h1 ref={titleRef} tabIndex={-1} className="y-rise text-[clamp(2.6rem,5vw,4.5rem)] font-extrabold leading-[1.03] tracking-[-0.04em] outline-none">
-                {sent ? "So'rovingiz yuborildi" : "Yozilishga bir qadam qoldi"}
-              </h1>
-              <p className="y-rise mt-5 text-xl leading-relaxed text-[#56617F]" style={rise(0.08)}>
-                {sent
-                  ? `${booking.name}, ${booking.phone} raqamingizga qo'ng'iroq qilib, to'lov va dars vaqtini kelishamiz.`
-                  : `${booking.name}, joyingizni tasdiqlash uchun bizga SMS yuboring yoki qo'ng'iroq qiling. To'lovni ham shunda kelishamiz.`}
-              </p>
-              <p className="y-rise mt-6 rounded-2xl bg-[#FCE5B2] px-6 py-5 text-lg" style={rise(0.14)}><strong>To'lov hali qilinmagan.</strong> Hisobingizdan pul yechilmadi.</p>
-              <div className="y-rise mt-8 flex flex-col gap-3 sm:flex-row" style={rise(0.2)}>
-                <a href={`sms:${TEL}?body=${encodeURIComponent(smsText!)}`} className="flex h-16 items-center sm:flex-1 justify-center gap-3 rounded-full bg-[#2443A8] px-6 text-lg font-bold text-white transition-colors duration-300 hover:bg-[#14235C]"><MessageSquare aria-hidden="true" className="h-5 w-5" />SMS yuborish</a>
-                <a href={`tel:${TEL}`} className="flex h-16 items-center sm:flex-1 justify-center gap-3 rounded-full bg-[#F4B942] px-6 text-lg font-bold transition-colors duration-300 hover:bg-[#14235C] hover:text-white"><Phone aria-hidden="true" className="h-5 w-5" />Qo'ng'iroq qilish</a>
-              </div>
-              <p className="y-rise mt-5 text-center text-2xl font-extrabold tracking-tight tabular-nums" style={rise(0.26)}>{PHONE}</p>
-              <div className="y-rise mt-8 flex flex-wrap justify-center gap-x-8 gap-y-2 text-lg font-semibold text-[#2443A8]" style={rise(0.32)}>
-                <button type="button" onClick={() => { setBooking(null); setSubmitted(false); }} className="min-h-11 underline underline-offset-4">Ma'lumotni o'zgartirish</button>
-                <Link to="/courses" className="flex min-h-11 items-center underline underline-offset-4">Boshqa kurslar</Link>
-              </div>
-            </section>
-          ) : (
-            <form onSubmit={handleSubmit} noValidate className="w-full max-w-[600px] space-y-7">
-              <div className="y-rise">
-                <h1 className="text-[clamp(2.6rem,5vw,4.5rem)] font-extrabold leading-[1.03] tracking-[-0.04em]">{direction ? 'Ertaroq yozilish' : isFree ? 'Kursga yozilish' : "Kurs uchun to'lov"}</h1>
+          <div className="relative flex justify-center rounded-t-[1.75rem] bg-white px-5 pb-14 pt-10 text-[#101B3F] sm:px-10 lg:items-center lg:rounded-[1.75rem] lg:py-12">
+            {booking ? (
+              <section className="y-swap w-full max-w-[540px]" aria-live="polite">
+                <h1 ref={titleRef} tabIndex={-1} className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em] outline-none">
+                  {booking.sent ? "So'rovingiz yuborildi" : 'Yozilishga bir qadam qoldi'}
+                </h1>
+                <p className="mt-5 text-xl leading-relaxed text-[#56617F] [overflow-wrap:anywhere]">
+                  {booking.sent
+                    ? `${booking.name}, ${booking.phone} raqamingizga qo'ng'iroq qilib, to'lov va dars vaqtini kelishamiz.`
+                    : `${booking.name}, joyingizni tasdiqlash uchun bizga SMS yuboring yoki qo'ng'iroq qiling. To'lovni ham shunda kelishamiz.`}
+                </p>
+                <p className="mt-6 rounded-2xl bg-[#FCE5B2] px-6 py-5 text-lg">
+                  {booking.redirected
+                    ? <><strong>To'lov holati hali tasdiqlanmagan.</strong> Pul yechilgan bo'lsa, qayta to'lamang, bizga qo'ng'iroq qiling.</>
+                    : <><strong>To'lov hali qilinmagan.</strong> Hisobingizdan pul yechilmadi.</>}
+                </p>
+                <div className="mt-8 grid gap-3 sm:grid-cols-2">
+                  <a href={`sms:${TEL}?body=${encodeURIComponent(smsText!)}`} className="y-go flex h-16 items-center justify-center gap-3 rounded-full px-5 text-lg font-bold"><MessageSquare aria-hidden="true" className="h-5 w-5" />SMS yuborish</a>
+                  <a href={`tel:${TEL}`} className="flex h-16 items-center justify-center gap-3 rounded-full bg-[#E3EAF6] px-5 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA]"><Phone aria-hidden="true" className="h-5 w-5" />Qo'ng'iroq qilish</a>
+                </div>
+                <p className="mt-5 text-center text-2xl font-extrabold tracking-tight tabular-nums">{PHONE}</p>
+                <div className="mt-7 flex flex-wrap justify-center gap-x-8 gap-y-2 text-lg font-semibold text-[#2443A8]">
+                  <button type="button" onClick={() => { setBooking(null); setSubmitted(false); }} className="min-h-11 text-lg font-semibold underline underline-offset-4">Ma'lumotni o'zgartirish</button>
+                  <Link to="/courses" className="flex min-h-11 items-center underline underline-offset-4">Boshqa kurslar</Link>
+                </div>
+              </section>
+            ) : (
+            <form onSubmit={handleSubmit} noValidate className="w-full max-w-[540px] space-y-7">
+              <div>
+                <h1 className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em]">{direction ? 'Ertaroq yozilish' : isFree ? 'Kursga yozilish' : "Kurs uchun to'lov"}</h1>
                 <p className="mt-3 text-lg text-[#56617F]">{direction ? "Kurs ochilishidan oldin joyingizni band qiling." : "Ma'lumotlaringizni kiriting va to'lov usulini tanlang."}</p>
               </div>
 
-              <div className="y-rise grid gap-5 sm:grid-cols-2" style={rise(0.08)}>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 <TextField id="name" label="Ismingiz" error={submitted ? errors.name : ''}>
                   <input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={submitted && !!errors.name} aria-describedby="name-error" className={`${input} ${tone(submitted ? errors.name : '')}`} />
                 </TextField>
@@ -262,18 +356,18 @@ function PaymentForm({ courseId }: { courseId: string }) {
               </div>
 
               {!isFree && (
-                <fieldset className="y-rise" style={rise(0.16)}>
+                <fieldset>
                   <legend className="mb-2 font-semibold">To'lov usuli</legend>
                   <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     {METHODS.map(({ id, name: label, text, icon: Icon }) => {
                       const selected = method === id;
                       return (
-                        <label key={id} className={`y-method relative cursor-pointer rounded-3xl border-2 p-5 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#17A3A0] sm:p-6 ${selected ? 'border-[#2443A8] bg-[#2443A8] text-white' : 'border-[#A9B6D3] bg-white'}`}>
+                        <label key={id} className={`y-method relative cursor-pointer rounded-2xl border-2 p-4 has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[#17A3A0] sm:p-5 ${selected ? 'is-on' : 'border-[#A9B6D3] bg-white hover:border-[#6F80AB]'}`}>
                           <input type="radio" name="method" value={id} checked={selected} onChange={() => setMethod(id)} className="sr-only" />
-                          <span aria-hidden="true" className={`y-mark absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-[#F4B942] text-[#101B3F] ${selected ? '' : 'scale-0 -rotate-90'}`}><Check className="h-4 w-4" strokeWidth={3.5} /></span>
+                          <span aria-hidden="true" className={`y-mark absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full ${selected ? '' : 'scale-0 -rotate-90'}`}><Check className="h-4 w-4" strokeWidth={3.5} /></span>
                           <Icon aria-hidden="true" className="h-9 w-9" strokeWidth={1.75} />
-                          <span className="mt-7 block text-3xl font-extrabold tracking-tight">{label}</span>
-                          <span className={`mt-1 block ${selected ? 'text-[#D5DFF7]' : 'text-[#56617F]'}`}>{text}</span>
+                          <span className="mt-5 block text-2xl sm:text-3xl font-extrabold tracking-tight">{label}</span>
+                          <span className={`mt-1 block ${selected ? '' : 'text-[#56617F]'}`}>{text}</span>
                         </label>
                       );
                     })}
@@ -286,23 +380,25 @@ function PaymentForm({ courseId }: { courseId: string }) {
                 </fieldset>
               )}
 
-              <div className="y-rise" style={rise(0.24)}>
+              <div>
                 <div className="flex items-start gap-3 text-lg">
                   <input id="agree" type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} aria-invalid={submitted && !agreed} aria-describedby="agree-error" className="mt-0.5 h-6 w-6 shrink-0 accent-[#2443A8]" />
-                  <span><label htmlFor="agree" className="cursor-pointer">Shartlarga roziman.</label>{' '}<Link to="/terms" target="_blank" className="text-[#2443A8] underline underline-offset-4">Foydalanish shartlari</Link></span>
+                  <span><label htmlFor="agree" className="cursor-pointer text-lg font-normal">Shartlarga roziman.</label>{' '}<Link to="/terms" target="_blank" className="text-[#2443A8] underline underline-offset-4">Foydalanish shartlari</Link></span>
                 </div>
                 {submitted && errors.agree && <p id="agree-error" role="alert" className="ml-9 mt-1 font-medium text-[#B02A22]">{errors.agree}</p>}
               </div>
 
               {course && isFree && !user ? (
-                <Link to="/login" className="flex h-16 items-center justify-center rounded-full bg-[#2443A8] text-lg font-bold text-white transition-colors duration-300 hover:bg-[#14235C]">Hisobga kirib yozilish</Link>
+                <Link to="/login" className="y-go flex h-16 items-center justify-center rounded-full text-lg font-bold">Hisobga kirib yozilish</Link>
               ) : (
-                <button type="submit" disabled={processing} className="y-rise h-16 w-full rounded-full bg-[#2443A8] text-xl font-bold text-white transition-colors duration-300 hover:bg-[#14235C] disabled:bg-[#14235C]" style={rise(0.3)}>
+                <button type="submit" disabled={processing} className="y-go flex h-16 w-full items-center justify-center gap-3 rounded-full text-xl font-bold">
+                  {processing && <span aria-hidden="true" className="y-star y-wait h-6 w-6" style={{ background: 'var(--ink)' }} />}
                   {processing ? 'Yuborilmoqda...' : canPay ? `${chosen.name} orqali to'lash` : isFree ? 'Kursga yozilish' : 'Joyni band qilish'}
                 </button>
               )}
             </form>
-          )}
+            )}
+          </div>
         </div>
       </main>
     </div>

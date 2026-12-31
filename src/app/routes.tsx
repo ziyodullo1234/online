@@ -22,6 +22,7 @@ export const router = createBrowserRouter([
   { path: "/courses", Component: Courses },
   { path: "/course/:courseId", Component: CourseDetail },
   { path: "/test/:courseId/:lessonId", Component: TestPage },
+  { path: "/payment", Component: Payment },
   { path: "/payment/:courseId", Component: Payment },
   { path: "/certificate/:courseId", Component: Certificate },
   { path: "/games", Component: Games },
