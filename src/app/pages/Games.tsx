@@ -61,8 +61,8 @@ const gameStyles = `
 // ---------- Umumiy yordamchilar ----------
 
 /** Yangi rekord bo'lsa true qaytaradi */
-type Save = (score: number) => boolean;
-interface PlayProps { save: Save }
+export type Save = (score: number) => boolean;
+export interface PlayProps { save: Save }
 
 const random = (max: number) => Math.floor(Math.random() * max);
 const shuffle = <T,>(list: readonly T[]) => {
@@ -912,7 +912,7 @@ const DEMOS: Record<string, ReactNode> = {
 
 // ---------- Sahifa ----------
 
-interface Game {
+export interface Game {
   id: string;
   name: string;
   icon: LucideIcon;
@@ -929,7 +929,7 @@ interface Game {
   Play: (props: PlayProps) => ReactNode;
 }
 
-const GAMES: Game[] = [
+export const GAMES: Game[] = [
   { id: 'typing', name: 'Tez yozish', icon: Keyboard, room: '#2F55C8', ink: '#FFFFFF', size: 'wide', rule: 'Berilgan matnni 30 soniyada tez va xatosiz yozing.', storageKey: 'bestWpm', unit: "so'z/daqiqa", Play: TypingTest },
   { id: 'math', name: 'Matematika', icon: Calculator, room: '#F4B942', ink: '#101B3F', rule: "10 ta misol, har biriga 15 soniya. To'g'ri javob 10 ball.", storageKey: 'bestMathScore', unit: 'ball', Play: MathQuiz },
   { id: 'memory', name: 'Xotira', icon: LayoutGrid, room: '#1FB5B1', ink: '#0A1236', size: 'tall', rule: "Bir xil rasmli kartalarni juft qilib toping. Harakat qancha kam bo'lsa, shuncha yaxshi.", storageKey: 'bestMemoryMoves', unit: 'harakat', lower: true, Play: MemoryGame },
@@ -945,7 +945,7 @@ const SIZES = { wide: 'col-span-2', tall: 'row-span-2' };
 const colors = (g: Game) => ({ '--room': g.room, '--ink': g.ink }) as CSSProperties;
 const HEADER = 64;
 
-const readRecords = () => {
+export const readRecords = () => {
   const records: Record<string, number> = {};
   try {
     GAMES.forEach((g) => { records[g.id] = Number(localStorage.getItem(g.storageKey)) || 0; });

@@ -1,13 +1,12 @@
-import { CSSProperties, RefObject, useEffect, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router';
-import {
-  Award, Brain, Calculator, Check, Keyboard, LayoutGrid, ListOrdered, LogOut, LucideIcon,
-  MousePointerClick, Palette, Shuffle, Target, Zap,
-} from 'lucide-react';
+import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router';
+import { Award, Check, Download, LogOut } from 'lucide-react';
 import { Header } from '../components/Header';
 import { CourseImage } from '../components/CourseImage';
 import { Course, courses, getCategory, getLevelName } from '../components/courseMeta';
 import { useAuth } from '../context/AuthContext';
+import { DIRECTIONS, Logo } from './Courses';
+import { Game, GAMES, readRecords } from './Games';
 import '../styles/premium.css';
 
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
@@ -19,13 +18,10 @@ const starPoints = (r: number, c: number) =>
     return [(c + radius * Math.cos(angle)).toFixed(2), (c + radius * Math.sin(angle)).toFixed(2)];
   });
 const STAR = `polygon(${starPoints(50, 50).map(([x, y]) => `${x}% ${y}%`).join(',')})`;
-const starPath = (r: number) => `M${starPoints(r, 200).map((p) => p.join(' ')).join('L')}Z`;
 const tiles = (fill: string, hole: string) => {
   const star = (r: number, color: string) => `<polygon points='${starPoints(r, 48).map((p) => p.join(',')).join(' ')}' fill='${color}'/>`;
   return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>${star(46, fill)}${star(18, hole)}</svg>`)}")`;
 };
-const WALL = tiles('#14225C', '#101B4D');
-const WALL_LIT = tiles('#2646B0', '#101B4D');
 const LEAF = tiles('#2443A8', '#1A2A6B');
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -38,24 +34,28 @@ const profileStyles = `
 .p-course img { transition: transform 1.1s ${EASE}; }
 .p-course:hover img { transform: scale(1.06); }
 .p-bar { transform-origin: left; transition: transform 1.4s ${EASE} .2s; }
-.p-ring { transition: stroke-dashoffset 2s ${EASE} .3s; }
 .p-arch { clip-path: url(#p-arch-shape); transition: transform .7s ${EASE}; }
 .p-cert:hover .p-arch { transform: translateY(-10px); }
 .p-cert .p-star { transition: transform 1s ${EASE}; }
 .p-cert:hover .p-star { transform: rotate(180deg); }
 
-.p-wall { position: absolute; inset: 0; background-size: 96px 96px; background-position: center top; }
-.p-light {
-  -webkit-mask-image: radial-gradient(400px circle at var(--lx, 72%) var(--ly, 45%), #000, transparent);
-  mask-image: radial-gradient(400px circle at var(--lx, 72%) var(--ly, 45%), #000, transparent);
-}
-.p-tilt { transform-style: preserve-3d; transform: perspective(900px) rotateX(calc(var(--ty, 0) * -16deg)) rotateY(calc(var(--tx, 0) * 16deg)); }
-.p-layer { position: absolute; inset: 0; transform: translateZ(var(--z)); }
+.p-layer { transform-box: view-box; transform-origin: 200px 200px; transform: rotate(calc(var(--base) + var(--twist, 0deg) * var(--turn))); cursor: pointer; }
+.p-layer path { transition: fill .6s ease; }
+.p-rosette.has-active .p-layer:not(.is-active) { opacity: .38; }
+.p-layer { transition: opacity .3s ease; }
+.p-grow { transform-box: view-box; transform-origin: 200px 200px; }
+.p-button { transition: transform .5s ${EASE}, background-color .3s ease, color .3s ease; }
+.p-button:hover { transform: scale(1.04); }
 
-.p-game .p-tile { clip-path: ${STAR}; transition: transform .9s ${EASE}, background-color .4s ease; }
-.p-game:hover .p-tile { transform: rotate(90deg) scale(1.06); }
-.p-game .p-icon { transition: transform .5s ${EASE}; }
-.p-game:hover .p-icon { transform: scale(1.14); }
+.p-record { transition: transform .6s ${EASE}, background-color .3s ease; }
+.p-record:hover { transform: translateY(-6px); }
+.p-record .p-tile { clip-path: ${STAR}; transition: transform .8s ${EASE}; }
+.p-record:hover .p-tile { transform: rotate(90deg) scale(1.12); }
+.p-record:focus-visible, .p-place:focus-visible { outline: 3px solid #F4B942 !important; outline-offset: 4px; }
+.p-place { transition: transform .6s ${EASE}; }
+.p-place:hover { transform: translateY(-6px); }
+.p-place .p-badge { clip-path: ${STAR}; transition: transform .9s ${EASE}; }
+.p-place:hover .p-badge { transform: rotate(90deg) scale(1.08); }
 
 .p-gate-room { clip-path: url(#p-arch-shape); perspective: 1000px; }
 .p-leaf { position: absolute; top: 0; bottom: 0; width: 50.3%; background-color: #1A2A6B; background-size: 72px 72px; backface-visibility: hidden; transition: transform 1.6s ${EASE}; }
@@ -65,32 +65,25 @@ const profileStyles = `
 .p-gate.is-in .p-leaf.is-right { transform: rotateY(58deg); }
 .p-gate.is-in:hover .p-leaf.is-left { transform: rotateY(-80deg); }
 .p-gate.is-in:hover .p-leaf.is-right { transform: rotateY(80deg); }
-.p-orbit { transform-box: view-box; transform-origin: 200px 200px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .p-word { display: inline-block; overflow: hidden; vertical-align: top; max-width: 100%; padding-bottom: .16em; margin-bottom: -.16em; }
   .p-word > span { display: inline-block; animation: p-word 1.1s ${EASE} backwards; }
   .p-fade { animation: p-fade 1s ${EASE} .35s backwards; }
-  .p-medal { animation: p-medal 1.4s ${EASE} .1s backwards; }
-  .p-orbit { animation: p-orbit 90s linear infinite; }
-  .p-orbit.is-back { animation-duration: 130s; animation-direction: reverse; }
-  .p-game { opacity: 0; }
-  .p-games.is-in .p-game { opacity: 1; animation: p-game 1s ${EASE} backwards; }
-  .p-spark { animation: p-spark 3.6s ease-in-out infinite; }
+  .p-grow { animation: p-grow 1.5s ${EASE} backwards; }
+  .p-games .p-game { opacity: 0; }
+  .p-games.is-in .p-game { opacity: 1; animation: p-game .9s ${EASE} backwards; }
   .p-reveal { opacity: 0; transform: translateY(40px); transition: opacity .9s ${EASE}, transform .9s ${EASE}; }
   .p-reveal.is-in { opacity: 1; transform: none; }
   .p-reveal.is-in .p-lesson { animation: p-lesson .8s ${EASE} backwards; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .p-star, .p-course, .p-course img, .p-bar, .p-ring, .p-arch, .p-leaf, .p-tile, .p-icon { transition: none !important; }
-  .p-tilt { transform: none; }
+  .p-star, .p-course, .p-course img, .p-bar, .p-arch, .p-leaf, .p-tile, .p-badge, .p-button, .p-record, .p-place, .p-layer, .p-layer path { transition: none !important; }
 }
 @keyframes p-word { from { transform: translateY(110%) rotate(4deg); } }
 @keyframes p-fade { from { opacity: 0; transform: translateY(24px); } }
-@keyframes p-medal { from { opacity: 0; transform: scale(.5) rotate(-60deg); } }
-@keyframes p-orbit { to { transform: rotate(360deg); } }
-@keyframes p-game { from { opacity: 0; transform: translateY(50px) scale(.4) rotate(-90deg); } }
-@keyframes p-spark { 0%, 100% { transform: scale(0); } 50% { transform: scale(1) rotate(90deg); } }
+@keyframes p-game { from { opacity: 0; transform: translateY(60px) scale(.92); } }
+@keyframes p-grow { from { opacity: 0; transform: scale(0) rotate(-140deg); } }
 @keyframes p-lesson { from { opacity: 0; transform: scale(.2) rotate(-120deg); } }
 `;
 
@@ -103,26 +96,14 @@ interface ProfileUser {
   enrolledCourses?: string[];
 }
 
-/** Aqliy o'yinlar sahifasi saqlagan rekordlar */
-const GAMES: { id: string; key: string; name: string; unit: string; icon: LucideIcon }[] = [
-  { id: 'typing', key: 'bestWpm', name: 'Tez yozish', unit: "so'z/daqiqa", icon: Keyboard },
-  { id: 'math', key: 'bestMathScore', name: 'Matematika', unit: 'ball', icon: Calculator },
-  { id: 'memory', key: 'bestMemoryMoves', name: 'Xotira', unit: 'harakat', icon: LayoutGrid },
-  { id: 'reaction', key: 'bestReactionTime', name: 'Reaksiya', unit: 'ms', icon: Zap },
-  { id: 'guess', key: 'bestGuessAttempts', name: 'Son topish', unit: 'urinish', icon: Target },
-  { id: 'scramble', key: 'bestScrambleScore', name: "So'z topish", unit: 'ball', icon: Shuffle },
-  { id: 'quiz', key: 'bestQuizScore', name: 'Mantiq', unit: 'ball', icon: Brain },
-  { id: 'clicker', key: 'bestClickCount', name: 'Klik tezligi', unit: 'marta', icon: MousePointerClick },
-  { id: 'stroop', key: 'bestStroopScore', name: "Rang va so'z", unit: 'ball', icon: Palette },
-  { id: 'sequence', key: 'bestSequenceLevel', name: 'Ketma-ketlik', unit: 'daraja', icon: ListOrdered },
-];
-const readRecords = () => GAMES.map((game) => {
+/** Yozilish sahifasida band qilingan joylar */
+const readPlaces = () => {
+  let bookings: Record<string, unknown> = {};
   try {
-    return { ...game, value: Number(localStorage.getItem(game.key)) || 0 };
-  } catch {
-    return { ...game, value: 0 };
-  }
-});
+    bookings = JSON.parse(localStorage.getItem('lms_bookings') ?? '{}') ?? {};
+  } catch { /* yozuv buzilgan bo'lsa, ro'yxat bo'sh ko'rinadi */ }
+  return DIRECTIONS.filter((d) => bookings[d.id]);
+};
 
 /** Element ekranga kirganda bir marta true bo'ladi */
 function useInView<T extends HTMLElement>() {
@@ -139,48 +120,6 @@ function useInView<T extends HTMLElement>() {
     return () => observer.disconnect();
   }, []);
   return { ref, inView };
-}
-
-/** Koshin yorug'ligi va medalning qiyshayishi: sichqonchaga ergashadi, u bo'lmasa o'zi sekin kezadi */
-function useHeroLight(ref: RefObject<HTMLElement | null>, ready: boolean) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReducedMotion()) return;
-    let frame = 0;
-    let mouse: { x: number; y: number } | null = null;
-    // 0 dan 1 gacha: hero ichidagi o'rin
-    let x = 0.72;
-    let y = 0.45;
-    const tick = (time: number) => {
-      const goal = mouse ?? { x: 0.62 + 0.26 * Math.sin(time / 3400), y: 0.5 + 0.34 * Math.cos(time / 2600) };
-      x += (goal.x - x) * 0.07;
-      y += (goal.y - y) * 0.07;
-      el.style.setProperty('--lx', `${(x * 100).toFixed(2)}%`);
-      el.style.setProperty('--ly', `${(y * 100).toFixed(2)}%`);
-      el.style.setProperty('--tx', (x * 2 - 1).toFixed(3));
-      el.style.setProperty('--ty', (y * 2 - 1).toFixed(3));
-      frame = requestAnimationFrame(tick);
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      const box = el.getBoundingClientRect();
-      mouse = { x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
-    };
-    const onLeave = () => { mouse = null; };
-    const observer = new IntersectionObserver(([entry]) => {
-      cancelAnimationFrame(frame);
-      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
-    });
-    observer.observe(el);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerleave', onLeave);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerleave', onLeave);
-    };
-  }, [ref, ready]);
 }
 
 /** Sonni 0 dan sanab chiqadi */
@@ -206,43 +145,163 @@ function CountUp({ value, run = true, delay = 0 }: { value: number; run?: boolea
   return <>{shown}</>;
 }
 
-const SPARKS = [[12, 20, 0], [88, 14, 1.1], [94, 70, 2.2], [8, 78, 2.9]];
+/* ---------- Shaxsiy naqsh: shakli ismdan chiqadi, ranglarini o'yin rekordlari ochadi ---------- */
 
-function Medal({ percent, value, unit, label }: { percent: number; value: number; unit?: string; label: string }) {
-  const [drawn, setDrawn] = useState(false);
+interface Layer { game: Game; path: string; marks: string; base: number; turn: number; tone: string }
+const CENTER = 200;
+
+/** Bir xil matn har doim bir xil sonlar ketma-ketligini beradi */
+const seeded = (text: string) => {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) + 0x6d2b79f5;
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  };
+};
+const at = (radius: number, angle: number) => `${(CENTER + radius * Math.cos(angle)).toFixed(2)} ${(CENTER + radius * Math.sin(angle)).toFixed(2)}`;
+const starShape = (points: number, radius: number, ratio: number) =>
+  `M${Array.from({ length: points * 2 }, (_, i) => at(i % 2 ? radius * ratio : radius, (i * Math.PI) / points)).join('L')}Z`;
+
+/** 10 ta o'yin = 10 ta qatlam, tashqaridan ichkariga */
+const makeLayers = (name: string): Layer[] => {
+  const next = seeded(name.toLowerCase());
+  const games = [...GAMES];
+  for (let i = games.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [games[i], games[j]] = [games[j], games[i]];
+  }
+  return games.map((game, i) => {
+    const radius = 198 * 0.876 ** i;
+    const points = next() < 0.5 ? 8 : 16;
+    const ratio = points === 8 ? 0.77 + next() * 0.09 : 0.83 + next() * 0.08;
+    // Har bir uchidagi mayda bezak: romb, uchburchak yoki bezaksiz
+    const kind = Math.floor(next() * 3);
+    const size = radius * 0.04;
+    const marks = kind === 2 ? '' : Array.from({ length: points }, (_, n) => {
+      const a = (n * 2 * Math.PI) / points;
+      const side = size / (radius * 0.9);
+      return kind === 0
+        ? `M${at(radius * 0.9 + size, a)}L${at(radius * 0.9, a + side)}L${at(radius * 0.9 - size, a)}L${at(radius * 0.9, a - side)}Z`
+        : `M${at(radius * 0.9 + size, a)}L${at(radius * 0.9 - size, a + side * 1.2)}L${at(radius * 0.9 - size, a - side * 1.2)}Z`;
+    }).join('');
+    return { game, path: starShape(points, radius, ratio), marks, base: Math.floor(next() * 4) * 11.25, turn: (i % 2 ? -1 : 1) * (0.6 + next()), tone: i % 2 ? '#1A2A6B' : '#23388F' };
+  });
+};
+// Ketma-ketlik o'yinining to'q rangi ko'k devorda yo'qolib ketmasligi uchun naqshda ochroq
+const paint = (game: Game) => (game.id === 'sequence' ? '#8FB0FF' : game.room);
+const paintInk = (game: Game) => (game.id === 'sequence' ? '#101B4D' : game.ink);
+
+const downloadRosette = (layers: Layer[], records: Record<string, number>, name: string, initials: string) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#101B4D';
+  ctx.fillRect(0, 0, 1080, 1350);
+  const scale = 2.45;
+  const spin = (degrees: number) => {
+    ctx.setTransform(scale, 0, 0, scale, 540, 560);
+    ctx.rotate((degrees * Math.PI) / 180);
+    ctx.translate(-CENTER, -CENTER);
+  };
+  layers.forEach((l) => {
+    const lit = records[l.game.id] > 0;
+    spin(l.base);
+    ctx.fillStyle = lit ? paint(l.game) : l.tone;
+    ctx.fill(new Path2D(l.path));
+    ctx.fillStyle = lit ? paintInk(l.game) : '#3452BE';
+    ctx.fill(new Path2D(l.marks));
+  });
+  spin(0);
+  ctx.fillStyle = '#F4B942';
+  ctx.fill(new Path2D(starShape(8, 50, 0.7654)));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#101B3F';
+  ctx.font = '800 76px Onest, Inter, sans-serif';
+  ctx.fillText(initials, 540, 587);
+  ctx.fillStyle = '#FFFFFF';
+  let size = 84;
+  do ctx.font = `800 ${size}px Onest, Inter, sans-serif`; while (ctx.measureText(name).width > 960 && (size -= 4) > 24);
+  ctx.fillText(name, 540, 1195);
+  ctx.fillStyle = '#C9D5F2';
+  ctx.font = '600 36px Onest, Inter, sans-serif';
+  ctx.fillText("Erkinov O'quv markazi", 540, 1262);
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'mening-naqshim.png';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
+};
+
+function Rosette({ layers, records, initials }: { layers: Layer[]; records: Record<string, number>; initials: string }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const navigate = useNavigate();
+  const [active, setActive] = useState<Game | null>(null);
+  const lit = layers.filter((l) => records[l.game.id] > 0).length;
+
+  // Qatlamlar kaleydoskopdek buraladi: sichqonchaga, telefonda skrollga qarab
   useEffect(() => {
-    const frame = requestAnimationFrame(() => setDrawn(true));
-    return () => cancelAnimationFrame(frame);
+    const svg = ref.current!;
+    if (prefersReducedMotion()) return;
+    let frame = 0;
+    let goal = 0;
+    let twist = 0;
+    const tick = () => {
+      twist += (goal - twist) * 0.07;
+      svg.style.setProperty('--twist', `${twist.toFixed(3)}deg`);
+      frame = Math.abs(goal - twist) > 0.02 ? requestAnimationFrame(tick) : 0;
+    };
+    const aim = (degrees: number) => {
+      goal = degrees;
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+    const onMove = (e: PointerEvent) => { if (e.pointerType === 'mouse' && window.scrollY < window.innerHeight) aim((e.clientX / window.innerWidth - 0.5) * 44); };
+    const onScroll = () => { if (window.scrollY < window.innerHeight * 1.3) aim(window.scrollY * 0.07); };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   return (
-    <div className="p-medal relative mx-auto aspect-square w-full max-w-[310px] sm:max-w-[420px] lg:max-w-[500px]" role="img" aria-label={`${value}${unit ?? ''} ${label}`}>
-      <div className="p-tilt absolute inset-0" aria-hidden="true">
-        <svg viewBox="0 0 400 400" className="p-layer h-full w-full overflow-visible" style={{ '--z': '-50px' } as CSSProperties}>
-          <path className="p-orbit" d={starPath(198)} fill="#1D2D6E" />
-        </svg>
-        <svg viewBox="0 0 400 400" className="p-layer h-full w-full overflow-visible" style={{ '--z': '0px' } as CSSProperties}>
-          <path className="p-orbit is-back" d={starPath(174)} fill="#2443A8" />
-        </svg>
-        <svg viewBox="0 0 400 400" className="p-layer h-full w-full overflow-visible" style={{ '--z': '40px' } as CSSProperties}>
-          <path d={starPath(140)} fill="#101B4D" stroke="#3158CC" strokeWidth="16" strokeLinejoin="round" />
-          {percent > 0 && (
-            <path className="p-ring" d={starPath(140)} fill="none" stroke="#F4B942" strokeWidth="16" strokeLinejoin="round" pathLength={100} strokeDasharray="100 100" strokeDashoffset={drawn ? 100 - percent : 100} />
-          )}
-        </svg>
-        <div className="p-layer" style={{ '--z': '90px' } as CSSProperties}>
-          {SPARKS.map(([left, top, delay]) => (
-            <span key={left} className="absolute" style={{ left: `${left}%`, top: `${top}%` }}>
-              <span className="p-spark block h-5 w-5 bg-[#F4B942] sm:h-7 sm:w-7" style={{ clipPath: STAR, animationDelay: `${delay}s` }} />
-            </span>
-          ))}
-          <span className="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className={`font-extrabold leading-none tracking-[-0.04em] tabular-nums ${unit ? 'text-[clamp(3rem,5.2vw,5rem)]' : 'text-[clamp(3.5rem,6.6vw,6.25rem)]'}`}><CountUp value={value} delay={300} />{unit}</span>
-            <span className="mt-1.5 text-[#D5DFF7] sm:text-lg">{label}</span>
-          </span>
-        </div>
-      </div>
-    </div>
+    <figure className="mx-auto w-full max-w-[430px] lg:max-w-[min(620px,72svh)]">
+      <svg ref={ref} viewBox="0 0 400 400" role="img" aria-label={`Shaxsiy naqshingiz, 10 ta qatlamdan ${lit} tasi bo'yalgan`} className={`p-rosette block w-full overflow-visible ${active ? 'has-active' : ''}`} onPointerLeave={() => setActive(null)}>
+        {layers.map((l, i) => {
+          const on = records[l.game.id] > 0;
+          return (
+            <g key={l.game.id} className="p-grow" style={{ animationDelay: `${0.1 + (layers.length - i) * 0.07}s` }}>
+              <g
+                className={`p-layer ${active === l.game ? 'is-active' : ''}`}
+                style={{ '--base': `${l.base}deg`, '--turn': l.turn } as CSSProperties}
+                onPointerEnter={(e) => { if (e.pointerType === 'mouse') setActive(l.game); }}
+                onClick={() => (active === l.game ? navigate(`/games?oyin=${l.game.id}`) : setActive(l.game))}
+              >
+                <path d={l.path} fill={on ? paint(l.game) : l.tone} />
+                <path d={l.marks} fill={on ? paintInk(l.game) : '#3452BE'} />
+              </g>
+            </g>
+          );
+        })}
+        <g className="p-grow pointer-events-none">
+          <path d={starShape(8, 50, 0.7654)} fill="#F4B942" />
+          <text x="200" y="211" textAnchor="middle" fontSize="31" fontWeight="800" letterSpacing="-1" fill="#101B3F">{initials}</text>
+        </g>
+      </svg>
+      <figcaption className="mt-5 min-h-14 text-center text-lg leading-snug text-[#D5DFF7]" aria-hidden="true">
+        {active
+          ? <><strong className="text-white">{active.name}</strong>: {records[active.id] > 0 ? `${records[active.id]} ${active.unit}` : "bu qatlam hali bo'yalmagan"}</>
+          : `Bu naqsh ismingizdan chiqqan. ${lit === layers.length ? "Barcha qatlamlari bo'yalgan." : `10 ta qatlamdan ${lit} tasi bo'yalgan.`}`}
+      </figcaption>
+    </figure>
   );
 }
 
@@ -265,11 +324,11 @@ function CourseRow({ course, lessons, completed, percent, finished }: Enrolled) 
             <h3 className="min-w-0 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
               <Link to={`/course/${course.id}`} className="transition-colors duration-300 hover:text-[#2443A8]">{course.titleUz}</Link>
             </h3>
-            <span className="text-2xl font-extrabold tabular-nums text-[#2443A8] sm:text-3xl">{percent}%</span>
+            {lessons.length > 0 && <span className="text-2xl font-extrabold tabular-nums text-[#2443A8] sm:text-3xl">{percent}%</span>}
           </div>
-          <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#E3EAF6]" role="progressbar" aria-label={`${course.titleUz} jarayoni`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          {lessons.length > 0 && <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#E3EAF6]" role="progressbar" aria-label={`${course.titleUz} jarayoni`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
             <div className={`p-bar h-full rounded-full ${finished ? 'bg-[#17A3A0]' : 'bg-[#F4B942]'}`} style={{ transform: `scaleX(${inView ? percent / 100 : 0})` }} />
-          </div>
+          </div>}
 
           {lessons.length > 0 && (
             <ul className="mt-6 flex flex-wrap gap-2" aria-label="Darslar">
@@ -308,10 +367,11 @@ export function Profile() {
   const auth = useAuth();
   const user = auth.user as unknown as ProfileUser | null;
   const [records] = useState(readRecords);
-  const heroRef = useRef<HTMLElement>(null);
+  const [places] = useState(readPlaces);
   const gamesView = useInView<HTMLElement>();
   const gateView = useInView<HTMLDivElement>();
-  useHeroLight(heroRef, Boolean(user));
+  const name = user?.name?.trim() || "O'quvchi";
+  const layers = useMemo(() => makeLayers(name), [name]);
 
   if (!user) return <Navigate to="/login" replace />;
 
@@ -335,13 +395,13 @@ export function Profile() {
   const total = enrolled.reduce((sum, e) => sum + e.lessons.length, 0);
   const done = enrolled.reduce((sum, e) => sum + e.completed.length, 0);
   const finished = enrolled.filter((e) => e.finished);
-  const name = user.name?.trim() || "O'quvchi";
+  const initials = name.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase();
   // Uzun ism satr o'rtasidan bo'linmasligi uchun harf o'lchami eng uzun so'zga moslanadi
   const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
   const current = enrolled.find((e) => !e.finished);
-  const played = records.filter((r) => r.value > 0).length;
-  const mainButton = 'flex h-14 items-center rounded-full bg-[#F4B942] px-8 text-lg font-bold text-[#101B3F] transition-colors duration-300 hover:bg-white';
-  const sideButton = 'flex h-14 items-center gap-2.5 rounded-full bg-[#1D2D6E] px-7 text-lg font-bold transition-colors duration-300 hover:bg-[#2443A8]';
+  const played = GAMES.filter((g) => records[g.id] > 0).length;
+  const mainButton = 'p-button flex h-16 items-center rounded-full bg-[#F4B942] px-8 text-lg font-bold text-[#101B3F] hover:bg-white';
+  const phone = (user as { phone?: string }).phone;
 
   return (
     <div className="premium min-h-screen">
@@ -354,74 +414,107 @@ export function Profile() {
         </clipPath>
       </svg>
 
-      <section ref={heroRef} className="relative overflow-hidden bg-[#101B4D] text-white">
-        <div aria-hidden="true" className="p-wall" style={{ backgroundImage: WALL }} />
-        <div aria-hidden="true" className="p-wall p-light" style={{ backgroundImage: WALL_LIT }} />
-        <div className="relative mx-auto grid max-w-[1360px] items-center gap-12 px-5 py-14 sm:px-10 lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[1.2fr_1fr] lg:py-16">
+      <section className="relative overflow-hidden bg-[#101B4D] text-white">
+        <div className="mx-auto grid max-w-[1360px] items-center gap-x-12 gap-y-8 px-5 pb-14 pt-10 sm:px-10 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1.15fr_1fr] lg:py-10 2xl:max-w-[1600px]">
           <div className="min-w-0" style={{ containerType: 'inline-size' }}>
-            <h1 className="font-extrabold leading-[1.02] tracking-[-0.04em] [overflow-wrap:anywhere]" style={{ fontSize: `clamp(1.5rem, min(7vw + .6rem, 100cqw / ${(longest * 0.62).toFixed(2)}), 6.75rem)` }}>
+            <h1 className="font-extrabold leading-[1] tracking-[-0.045em] [overflow-wrap:anywhere]" style={{ fontSize: `clamp(1.5rem, min(8vw + 1rem, 100cqw / ${(longest * 0.62).toFixed(2)}), 8.5rem)` }}>
               {name.split(/\s+/).map((word, i) => (
                 <span key={i}><span className="p-word"><span style={{ animationDelay: `${0.08 + i * 0.1}s` }}>{word}</span></span>{' '}</span>
               ))}
             </h1>
             <div className="p-fade">
-              {user.email && <p className="mt-4 text-lg text-[#C9D5F2] [overflow-wrap:anywhere]">{user.email}</p>}
-              <p className="mt-6 max-w-lg text-xl leading-relaxed text-[#D5DFF7]">
-                {!enrolled.length
-                  ? "Kurslar tez orada ochiladi. Ungacha o'yinlarda mashq qiling, rekordlaringiz shu yerda yig'iladi."
-                  : total > 0 && done === total
-                    ? `Barcha ${total} ta darsni tugatdingiz.`
-                    : `${enrolled.length} ta kursda o'qiyapsiz.${total > 0 ? ` ${total} ta darsdan ${done} tasini tugatdingiz.` : ''}`}
+              <p className="mt-4 text-lg text-[#C9D5F2] [overflow-wrap:anywhere]">
+                {user.email}{phone && <span className="block">{phone}</span>}
               </p>
-              <div className="mt-9 flex flex-wrap gap-3">
+              <p className="mt-6 max-w-lg text-xl leading-relaxed text-[#D5DFF7]">
+                {total > 0 && done === total
+                  ? `Barcha ${total} ta darsni tugatdingiz.`
+                  : enrolled.length
+                    ? `${enrolled.length} ta kursda o'qiyapsiz.${total > 0 ? ` ${total} ta darsdan ${done} tasini tugatdingiz.` : ''}`
+                    : places.length
+                      ? `${places.length} ta kursda joyingiz band. Ochilishi bilan boshlaysiz.`
+                      : played === GAMES.length
+                        ? "Kurslar tez orada ochiladi. Naqshingiz esa allaqachon to'liq bo'yalgan."
+                        : "Kurslar tez orada ochiladi. Ungacha o'yin o'ynab, naqshingizni bo'yang."}
+              </p>
+              <div className="mt-8 flex flex-wrap gap-3">
                 {current
                   ? <Link to={`/course/${current.course.id}`} className={mainButton}>Davom ettirish</Link>
-                  : <Link to="/games" className={mainButton}>O'yinlarni ochish</Link>}
-                <Link to="/courses" className={sideButton}>Kurslar</Link>
-                <button type="button" onClick={() => auth.logout()} className={sideButton}>
-                  <LogOut className="h-5 w-5" />
-                  Chiqish
+                  : <Link to="/games" className={mainButton}>{played ? "O'yinlarni ochish" : "Naqshni bo'yash"}</Link>}
+                <button type="button" onClick={() => downloadRosette(layers, records, name, initials)} className="p-button flex h-16 items-center gap-2.5 rounded-full bg-[#23388F] px-7 text-lg font-bold hover:bg-white hover:text-[#101B3F]">
+                  <Download aria-hidden="true" className="h-5 w-5" /> Naqshni saqlash
                 </button>
               </div>
+              <button type="button" onClick={() => auth.logout()} className="mt-4 flex h-12 items-center gap-2.5 text-lg font-semibold text-[#C9D5F2] underline-offset-4 hover:text-white hover:underline">
+                <LogOut aria-hidden="true" className="h-5 w-5" /> Hisobdan chiqish
+              </button>
             </div>
           </div>
-          {total > 0
-            ? <Medal percent={Math.round((done / total) * 100)} value={Math.round((done / total) * 100)} unit="%" label="o'zlashtirildi" />
-            : <Medal percent={(played / GAMES.length) * 100} value={played} label={`${GAMES.length} ta o'yindan`} />}
+          <Rosette layers={layers} records={records} initials={initials} />
         </div>
       </section>
 
-      <main>
-        {enrolled.length > 0 && (
-          <section aria-labelledby="my-courses" className="mx-auto max-w-[1360px] px-5 py-20 sm:px-10 lg:py-28">
-            <h2 id="my-courses" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">Kurslarim</h2>
-            <div className="mt-10 grid gap-6 lg:gap-8">
-              {enrolled.map((item) => <CourseRow key={item.course.id} {...item} />)}
-            </div>
-          </section>
-        )}
-
-        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games overflow-clip bg-[#2443A8] text-white ${gamesView.inView ? 'is-in' : ''}`}>
-          <div className="mx-auto max-w-[1360px] px-5 py-20 sm:px-10 lg:py-28">
-            <h2 id="my-records" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">O'yin rekordlarim</h2>
-            <p className="mt-4 max-w-xl text-lg leading-relaxed text-[#E3EAF6]">
-              {played === GAMES.length ? "Barcha yulduzlar yondi. Endi rekordlaringizni yangilang." : "Har bir o'yinda rekord qo'ysangiz, uning yulduzi yonadi."}
-            </p>
-            <ul className="mt-12 grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-5 lg:gap-y-14">
-              {records.map((r, i) => (
-                <li key={r.key} className="p-game" style={{ animationDelay: `${i * 0.07}s` }}>
-                  <Link to={`/games?oyin=${r.id}`} className="block rounded-2xl text-center">
-                    <span className={`relative mx-auto flex h-32 w-32 items-center justify-center sm:h-28 sm:w-28 lg:h-40 lg:w-40 ${r.value ? 'text-[#101B3F]' : 'text-[#A9BCEE]'}`}>
-                      <span aria-hidden="true" className={`p-tile absolute inset-0 ${r.value ? 'bg-[#F4B942]' : 'bg-[#1A2F80]'}`} />
-                      <r.icon aria-hidden="true" className="p-icon relative h-12 w-12 sm:h-10 sm:w-10 lg:h-14 lg:w-14" strokeWidth={1.75} />
+      <main className="bg-[#E9EFFA]">
+        <section aria-labelledby="my-courses" className="mx-auto max-w-[1360px] px-5 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
+          <h2 id="my-courses" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">Kurslarim</h2>
+          {places.length > 0 && (
+            <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+              {places.map((d) => (
+                <li key={d.id}>
+                  <Link to={`/payment/${d.id}`} className="p-place relative flex h-full min-h-[210px] flex-col justify-between overflow-hidden rounded-3xl p-6 sm:min-h-[270px] sm:p-8" style={{ background: d.room, color: d.ink }}>
+                    <span aria-hidden="true" className="absolute right-5 top-5 flex h-28 w-28 items-center justify-center sm:right-6 sm:top-6 sm:h-36 sm:w-36" style={{ color: d.room }}>
+                      <span className="p-badge absolute inset-0" style={{ background: d.ink }} />
+                      <Logo direction={d} className="relative h-11 w-11 sm:h-14 sm:w-14" />
                     </span>
-                    <span className="mt-4 block text-lg font-bold">{r.name}</span>
-                    {r.value > 0
-                      ? <span className="block text-[#E3EAF6]"><span className="text-3xl font-extrabold tracking-tight text-[#F4B942] tabular-nums"><CountUp value={r.value} run={gamesView.inView} delay={i * 70 + 200} /></span> {r.unit}</span>
-                      : <span className="mt-1 block text-[#D5DFF7]">Hali o'ynalmagan</span>}
+                    <span className="text-lg font-bold">Tez orada</span>
+                    <span>
+                      <span className="block text-4xl font-extrabold leading-none tracking-[-0.03em] sm:text-5xl">{d.name}</span>
+                      <span className="mt-3 flex items-center gap-2 text-lg font-bold"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> Joyingiz band</span>
+                    </span>
                   </Link>
                 </li>
               ))}
+            </ul>
+          )}
+          {enrolled.length > 0 && (
+            <div className="mt-10 grid gap-6 lg:gap-8">
+              {enrolled.map((item) => <CourseRow key={item.course.id} {...item} />)}
+            </div>
+          )}
+          {!places.length && !enrolled.length && (
+            <div className="mt-5">
+              <p className="max-w-xl text-lg leading-relaxed text-[#56617F] md:text-xl">Hali kurs tanlamadingiz. Joyingizni oldindan band qilsangiz, kurs shu yerda turadi.</p>
+              <Link to="/courses" className="p-button mt-7 inline-flex h-16 items-center rounded-full bg-[#2443A8] px-9 text-lg font-bold text-white hover:bg-[#14235C]">Kurs tanlash</Link>
+            </div>
+          )}
+        </section>
+
+        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games overflow-clip bg-[#101B4D] text-white ${gamesView.inView ? 'is-in' : ''}`}>
+          <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
+            <h2 id="my-records" className="px-1 text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">O'yin rekordlarim</h2>
+            <p className="mt-4 max-w-xl px-1 text-lg leading-relaxed text-[#D5DFF7] md:text-xl">
+              {played === GAMES.length ? "Naqshingiz to'liq bo'yaldi. Endi rekordlaringizni yangilang." : "Har bir rekord naqshingizning bitta qatlamini bo'yaydi."}
+            </p>
+            <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:mt-12 lg:grid-cols-5">
+              {GAMES.map((g, i) => {
+                const value = records[g.id];
+                return (
+                  <li key={g.id} className="p-game md:max-lg:last:col-start-2" style={{ animationDelay: `${i * 0.06}s` }}>
+                    <Link to={`/games?oyin=${g.id}`} className={`p-record flex h-[168px] flex-col justify-between rounded-[1.75rem] p-4 sm:h-[230px] sm:p-6 ${value ? '' : 'bg-[#1A2A6B] hover:bg-[#23388F]'}`} style={value ? { background: g.room, color: g.ink } : undefined}>
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="text-lg font-extrabold leading-tight tracking-tight sm:text-xl">{g.name}</span>
+                        <span aria-hidden="true" className="relative flex h-11 w-11 shrink-0 items-center max-[359px]:hidden justify-center sm:h-14 sm:w-14" style={{ color: value ? g.room : '#C9D5F2' }}>
+                          <span className="p-tile absolute inset-0" style={{ background: value ? g.ink : '#2F47A6' }} />
+                          <g.icon className="relative h-[42%] w-[42%]" strokeWidth={2} />
+                        </span>
+                      </span>
+                      {value > 0
+                        ? <span><span className="block text-5xl font-extrabold leading-none tracking-[-0.04em] sm:text-7xl"><CountUp value={value} run={gamesView.inView} delay={i * 60 + 200} /></span><span className="mt-1 block font-semibold sm:text-lg">{g.unit}</span></span>
+                        : <span className="text-lg font-semibold text-[#D5DFF7]">Hali rekord yo'q</span>}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </section>
