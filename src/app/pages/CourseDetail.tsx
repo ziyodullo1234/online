@@ -1,122 +1,93 @@
-import { Link } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { Check, Send, Youtube } from 'lucide-react';
 import { Header } from '../components/Header';
-import { mockCourses } from '../data/mockData';
-import { Card, CardContent } from '../components/ui/card';
-import { Button } from '../components/ui/button';
-import { Clock, Star, Users, Youtube } from 'lucide-react';
-import { useParams } from 'react-router';
+import { CourseImage } from '../components/CourseImage';
+import { MessagePage } from '../components/MessagePage';
+import { courses, formatNumber, formatPrice, getCategory, getCourseLink, getLevelName } from '../components/courseMeta';
+import '../styles/premium.css';
 
 export function CourseDetail() {
   const { courseId } = useParams<{ courseId: string }>();
-  const course = mockCourses.find(c => c.id === courseId);
+  const course = courses.find((c) => c.id === courseId);
 
   if (!course) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
-        <div className="container mx-auto px-4 py-16 text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-4">Kurs topilmadi</h1>
-          <Link to="/courses" className="text-blue-600 hover:underline">
-            Kurslarga qaytish
-          </Link>
-        </div>
-      </div>
-    );
+    return <MessagePage title="Kurs topilmadi" text="Havola eskirgan yoki kurs olib tashlangan bo'lishi mumkin." to="/courses" action="Kurslarni ko'rish" />;
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <Header />
-      <div className="container mx-auto px-4 py-16">
-        <div className="max-w-2xl mx-auto text-center">
-          {/* Katta coming soon badge */}
-          <div className="relative mb-8">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-32 h-32 bg-yellow-100 rounded-full animate-ping opacity-75"></div>
-            </div>
-            <div className="relative bg-yellow-500 rounded-full w-28 h-28 flex items-center justify-center mx-auto">
-              <Clock className="w-12 h-12 text-white animate-pulse" />
-            </div>
-          </div>
-          
-          <h1 className="text-3xl font-bold text-gray-900 mb-4">
-            {course.titleUz}
-          </h1>
-          
-          <div className="inline-flex items-center gap-2 bg-yellow-100 text-yellow-700 px-5 py-2.5 rounded-full text-sm font-semibold mb-6">
-            <Clock className="w-4 h-4" />
-            Tez orada darslar qo'shiladi
-          </div>
-          
-          <p className="text-gray-600 mb-8 max-w-md mx-auto">
-            Ushbu kurs uchun darslar hozirda tayyorlanmoqda. 
-            Tez orada barcha darslar qo'shiladi. Iltimos, kuzatib turing!
-          </p>
-          
-          {course.playlistUrl && (
-            <div className="mb-8">
-              <a 
-                href={course.playlistUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-700 transition-colors"
-              >
-                <Youtube className="w-5 h-5" />
-                YouTube pleylistda ko'rish
-              </a>
-            </div>
-          )}
-          
-          <Link to="/courses">
-            <Button variant="outline" className="gap-2">
-              Kurslarga qaytish
-            </Button>
-          </Link>
+  const link = getCourseLink(course);
+  const facts = [
+    ["Yo'nalish", getCategory(course.category)?.name ?? course.category],
+    ['Daraja', getLevelName(course.level)],
+    ['Ustoz', course.instructor],
+    ['Davomiyligi', course.duration],
+    ["O'quvchilar", formatNumber(course.students)],
+    ['Reyting', String(course.rating)],
+  ].filter(([, value]) => value);
 
-          {/* Course Info Card */}
-          <Card className="mt-8 text-left">
-            <CardContent className="p-6">
-              <img 
-                src={course.image} 
-                alt={course.titleUz}
-                className="w-full h-48 object-cover rounded-lg mb-6"
-              />
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <span className="text-sm text-gray-500">Kategoriya</span>
-                  <p className="font-medium">{course.category}</p>
-                </div>
-                <div>
-                  <span className="text-sm text-gray-500">Daraja</span>
-                  <p className="font-medium">
-                    {course.level === 'beginner' ? 'Boshlang\'ich' :
-                     course.level === 'intermediate' ? 'O\'rta' : 'Professional'}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-sm text-gray-500">Ustoz</span>
-                  <p className="font-medium">{course.instructor}</p>
-                </div>
-                <div>
-                  <span className="text-sm text-gray-500">Narx</span>
-                  <p className="font-medium text-blue-600">{course.price.toLocaleString()} so'm</p>
-                </div>
-                <div>
-                  <span className="text-sm text-gray-500">Reyting</span>
-                  <p className="font-medium flex items-center gap-1">
-                    <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                    {course.rating}
-                  </p>
-                </div>
-                <div>
-                  <span className="text-sm text-gray-500">O'quvchilar</span>
-                  <p className="font-medium">{course.students.toLocaleString()}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+  return (
+    <div className="premium min-h-screen">
+      <Header />
+
+      <section className="bg-[#14235C] text-white">
+        <div className="mx-auto grid max-w-[1360px] items-center gap-10 px-5 py-12 sm:px-10 lg:grid-cols-2 lg:gap-16 lg:py-16">
+          <div>
+            <h1 className="text-4xl font-extrabold leading-[1.08] tracking-[-0.03em] md:text-6xl">{course.titleUz}</h1>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#C9D5F2]">{course.descriptionUz}</p>
+            <p className="mt-7 text-3xl font-extrabold">{formatPrice(course.price)}</p>
+            {link ? (
+              <a href={link.url} target="_blank" rel="noopener noreferrer" className="mt-5 inline-flex h-14 items-center gap-2.5 rounded-lg bg-[#F4B942] px-7 font-bold text-[#101B3F] transition-colors hover:bg-white">
+                {link.kind === 'telegram' ? <Send className="h-5 w-5" /> : <Youtube className="h-5 w-5" />}
+                {link.label}
+              </a>
+            ) : (
+              <p className="mt-5 inline-block rounded-lg bg-[#2443A8] px-5 py-3.5 font-semibold">Darslar tayyorlanmoqda, tez orada qo'shiladi</p>
+            )}
+          </div>
+          <CourseImage course={course} className="aspect-[16/10] w-full rounded-2xl" />
         </div>
-      </div>
+      </section>
+
+      <main className="mx-auto grid max-w-[1360px] gap-12 px-5 py-14 sm:px-10 lg:grid-cols-[1fr_340px] lg:gap-16">
+        <div className="space-y-12">
+          {!!course.whatWillLearn?.length && (
+            <section>
+              <h2 className="text-3xl font-extrabold tracking-tight">Nimani o'rganasiz</h2>
+              <ul className="mt-5 grid gap-x-8 gap-y-3.5 sm:grid-cols-2">
+                {course.whatWillLearn.map((item) => (
+                  <li key={item} className="flex gap-3 text-lg leading-snug"><Check className="mt-0.5 h-5 w-5 shrink-0 text-[#0B7673]" strokeWidth={3} />{item}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {course.outcome && (
+            <section className="rounded-2xl bg-[#FCE5B2] p-7">
+              <h2 className="text-2xl font-bold">Kursni tugatgach</h2>
+              <p className="mt-2 text-lg leading-relaxed">{course.outcome}</p>
+            </section>
+          )}
+          {!!course.requirements?.length && (
+            <section>
+              <h2 className="text-2xl font-bold">Talablar</h2>
+              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-lg text-[#56617F]">
+                {course.requirements.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </section>
+          )}
+          <Link to="/courses" className="inline-block py-2 font-semibold text-[#2443A8] underline decoration-2 underline-offset-4 hover:text-[#101B3F]">Boshqa kurslarni ko'rish</Link>
+        </div>
+
+        <aside className="order-first lg:order-none">
+          <h2 className="text-xl font-bold">Kurs haqida</h2>
+          <dl className="mt-2 divide-y divide-[#DAE2F0]">
+            {facts.map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4 py-3.5">
+                <dt className="text-[#56617F]">{label}</dt>
+                <dd className="text-right font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
+      </main>
     </div>
   );
 }

@@ -1,1002 +1,910 @@
-// pages/Games.tsx
-import { useState, useEffect, useRef } from 'react';
-import { Header } from '../components/Header';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { Button } from '../components/ui/button';
+import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Keyboard,
-  Brain,
-  Calculator,
-  Clock,
-  Target,
-  Zap,
-  Award,
-  RefreshCw,
-  ChevronRight,
-  TrendingUp,
-  Gamepad2,
-  Lightbulb,
-  MemoryStick,
-  Shuffle,
-  Flame,
-  Palette,
-  ListOrdered,
+  Atom, BookOpen, Brain, Calculator, Code, Globe, Heart, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
+  LucideIcon, MousePointerClick, Music, Palette, Rocket, Shuffle, Target, Trophy, Zap,
 } from 'lucide-react';
+import { Header } from '../components/Header';
+import '../styles/premium.css';
 
-// ----------------------------------------------------
-// Shared helpers
-// ----------------------------------------------------
-const StatPill = ({ label, value, tone = 'indigo' }: { label: string; value: string | number; tone?: 'indigo' | 'green' | 'blue' | 'amber' }) => {
-  const tones: Record<string, string> = {
-    indigo: 'bg-indigo-50 text-indigo-700',
-    green: 'bg-emerald-50 text-emerald-700',
-    blue: 'bg-sky-50 text-sky-700',
-    amber: 'bg-amber-50 text-amber-700',
-  };
-  return (
-    <div className={`px-3 py-1.5 rounded-full text-xs font-semibold ${tones[tone]}`}>
-      {label}: <span className="font-bold">{value}</span>
-    </div>
-  );
+const EASE = 'cubic-bezier(.16, 1, .3, 1)';
+
+const starPoints = (r: number, c: number) =>
+  Array.from({ length: 16 }, (_, i) => {
+    const radius = i % 2 ? r * 0.7654 : r;
+    return [c + radius * Math.cos((i * Math.PI) / 8), c + radius * Math.sin((i * Math.PI) / 8)].map((n) => n.toFixed(2));
+  });
+const STAR = `polygon(${starPoints(50, 50).map(([x, y]) => `${x}% ${y}%`).join(',')})`;
+const tiles = (fill: string, hole: string) => {
+  const star = (r: number, color: string) => `<polygon points='${starPoints(r, 48).map((p) => p.join(',')).join(' ')}' fill='${color}'/>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>${star(46, fill)}${star(18, hole)}</svg>`)}")`;
 };
 
-// 1. Typing test component
-function TypingTest() {
-  const [text, setText] = useState('');
-  const [userInput, setUserInput] = useState('');
-  const [timeLeft, setTimeLeft] = useState(30);
-  const [isActive, setIsActive] = useState(false);
-  const [wpm, setWpm] = useState(0);
-  const [accuracy, setAccuracy] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
-  const [bestWpm, setBestWpm] = useState(0);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+const gameStyles = `
+.g-star { clip-path: ${STAR}; background: #2443A8; transition: transform .9s ${EASE}, background-color .4s ease; }
+.g-pick:hover .g-star { background: #3158CC; transform: rotate(22.5deg); }
+.g-pick[aria-pressed='true'] .g-star { background: #F4B942; transform: rotate(180deg) scale(1.1); }
+.g-big-star { clip-path: ${STAR}; background: #F4B942; }
+.g-button { height: 56px; padding: 0 32px; border-radius: 999px; background: #2443A8; color: #fff; font-size: 18px; font-weight: 700; transition: background-color .3s ease, transform .3s ${EASE}, opacity .3s ease; }
+.g-button:hover:not(:disabled) { background: #14235C; }
+.g-button:active:not(:disabled) { transform: scale(.96); }
+.g-button:disabled { opacity: .45; }
+.g-link { min-height: 44px; font-weight: 600; color: #2443A8; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.g-input { height: 56px; border-radius: 14px; border: 2px solid #8C99B8; background: #fff; text-align: center; font-size: 22px; font-weight: 700; color: #101B3F; }
+.g-pad { touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color .15s ease, transform .25s ${EASE}; }
+.g-pad:active { transform: scale(.985); }
+.g-leaf { position: absolute; top: 0; bottom: 0; width: 50.5%; z-index: 10; pointer-events: none; visibility: hidden; background-size: 96px 96px; }
+.g-card { perspective: 700px; }
+.g-card-inner { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s ${EASE}; }
+.g-card.is-open .g-card-inner { transform: rotateY(180deg); }
+.g-face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.g-face.is-front { transform: rotateY(180deg); }
+.g-timebar { transform-origin: left; animation: g-drain linear forwards; }
+.g-caret { box-shadow: -2px 0 0 #2443A8; }
 
-  const sampleTexts = [
-    "JavaScript dasturlash tili veb-sahifalarni interaktiv qilish uchun ishlatiladi.",
-    "React.js bilan zamonaviy va tezkor veb-ilovalar yaratish juda oson va qiziqarli.",
-    "TypeScript JavaScriptga tiplar qo'shib, xatoliklarni kamaytiradi va kod sifatini oshiradi.",
-    "O'zbekiston Respublikasi mustaqillikka erishgach, rivojlanishning yangi bosqichiga chiqdi.",
-    "Dasturlashni o'rganish uchun sabr-toqat va doimiy amaliyot zarur.",
-  ];
+@media (prefers-reduced-motion: no-preference) {
+  .g-rise { animation: g-rise .8s ${EASE} backwards; }
+  .g-star-in { animation: g-star-in 1s ${EASE} backwards; }
+  .g-pop { animation: g-pop .5s ${EASE}; }
+  .g-shake { animation: g-shake .4s ease; }
+  .g-leaf { visibility: visible; }
+  .g-leaf.is-left { animation: g-leaf-left 1s ${EASE} .12s both; }
+  .g-leaf.is-right { animation: g-leaf-right 1s ${EASE} .12s both; }
+  .g-spin-in { animation: g-spin-in 1.1s ${EASE} backwards; }
+  .g-spark { animation: g-spark .7s ease-out forwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-star, .g-card-inner, .g-pad, .g-button { transition: none; }
+  .g-spark { display: none; }
+}
+@keyframes g-drain { to { transform: scaleX(0); } }
+@keyframes g-rise { from { opacity: 0; transform: translateY(26px); } }
+@keyframes g-star-in { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
+@keyframes g-pop { from { transform: scale(.8); opacity: .3; } }
+@keyframes g-shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+@keyframes g-leaf-left { to { transform: translateX(-101%); visibility: hidden; } }
+@keyframes g-leaf-right { to { transform: translateX(101%); visibility: hidden; } }
+@keyframes g-spin-in { from { transform: scale(0) rotate(-200deg); } }
+@keyframes g-spark { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; } to { transform: translate(-50%, -160%) scale(1.4) rotate(90deg); opacity: 0; } }
+`;
 
-  useEffect(() => {
-    resetTest();
-    const savedBest = localStorage.getItem('bestWpm');
-    if (savedBest) setBestWpm(parseInt(savedBest));
+// ---------- Umumiy yordamchilar ----------
+
+/** Yangi rekord bo'lsa true qaytaradi */
+type Save = (score: number) => boolean;
+interface PlayProps { save: Save }
+
+const random = (max: number) => Math.floor(Math.random() * max);
+const shuffle = <T,>(list: readonly T[]) => {
+  const result = [...list];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = random(i + 1);
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+};
+/** Oldingisidan boshqa tasodifiy element */
+const pickOther = <T,>(list: readonly T[], previous?: T) => {
+  const rest = list.filter((item) => item !== previous);
+  return rest[random(rest.length)];
+};
+const normalize = (value: string) => value.replace(/[ʻʼ‘’`´]/g, "'");
+
+/** O'yin almashtirilganda o'zi tozalanadigan setTimeout */
+function useTimers() {
+  const ids = useRef<number[]>([]);
+  const clear = useCallback(() => {
+    ids.current.forEach((id) => window.clearTimeout(id));
+    ids.current = [];
   }, []);
-
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isActive && timeLeft > 0) {
-      timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
-    } else if (timeLeft === 0 && isActive) {
-      finishTest();
-    }
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, timeLeft]);
-
-  const resetTest = () => {
-    const randomText = sampleTexts[Math.floor(Math.random() * sampleTexts.length)];
-    setText(randomText);
-    setUserInput('');
-    setTimeLeft(30);
-    setIsActive(false);
-    setIsFinished(false);
-    setWpm(0);
-    setAccuracy(0);
-  };
-
-  const startTest = () => {
-    setIsActive(true);
-    inputRef.current?.focus();
-  };
-
-  const finishTest = () => {
-    setIsActive(false);
-    setIsFinished(true);
-    const wordsTyped = userInput.trim().split(/\s+/).filter(w => w.length > 0).length;
-    const minutes = 0.5;
-    const calculatedWpm = Math.round(wordsTyped / minutes);
-    setWpm(calculatedWpm);
-    let correct = 0;
-    const maxLength = Math.min(userInput.length, text.length);
-    for (let i = 0; i < maxLength; i++) {
-      if (userInput[i] === text[i]) correct++;
-    }
-    const calculatedAccuracy = Math.round((correct / text.length) * 100);
-    setAccuracy(calculatedAccuracy);
-    if (calculatedWpm > bestWpm) {
-      setBestWpm(calculatedWpm);
-      localStorage.setItem('bestWpm', calculatedWpm.toString());
-    }
-  };
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    if (!isActive) return;
-    setUserInput(e.target.value);
-  };
-
-  const getCharacterClass = (index: number) => {
-    if (index >= userInput.length) return 'text-gray-400';
-    if (userInput[index] === text[index]) return 'text-emerald-600 bg-emerald-50';
-    return 'text-red-600 bg-red-50';
-  };
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <CardTitle className="flex items-center gap-2">
-          <Keyboard className="w-5 h-5 text-indigo-600" />
-          Tez yozish testi
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-6">
-        {!isActive && !isFinished && (
-          <div className="text-center py-10">
-            <p className="text-gray-500 mb-4">30 soniyada berilgan matnni iloji boricha tez va xatosiz yozing</p>
-            {bestWpm > 0 && <div className="flex justify-center mb-4"><StatPill label="Eng yaxshi" value={`${bestWpm} WPM`} /></div>}
-            <Button onClick={startTest} className="bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200">
-              <Zap className="w-4 h-4 mr-2" />
-              Testni boshlash
-            </Button>
-          </div>
-        )}
-        {isActive && (
-          <>
-            <div className="flex justify-between items-center mb-4">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-gray-500" />
-                <span className={`font-mono text-xl font-bold ${timeLeft <= 5 ? 'text-red-600' : 'text-indigo-600'}`}>{timeLeft}</span>
-                <span className="text-gray-500">soniya</span>
-              </div>
-              <Button variant="ghost" size="sm" onClick={resetTest}><RefreshCw className="w-4 h-4" /></Button>
-            </div>
-            <div className="bg-gray-50 p-4 rounded-lg mb-4 max-h-32 overflow-y-auto">
-              <div className="text-lg leading-relaxed">
-                {text.split('').map((char, index) => (<span key={index} className={getCharacterClass(index)}>{char}</span>))}
-              </div>
-            </div>
-            <textarea ref={inputRef} value={userInput} onChange={handleInputChange} className="w-full p-4 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" rows={4} placeholder="Matnni shu yerga yozing..." />
-          </>
-        )}
-        {isFinished && (
-          <div className="text-center py-8">
-            <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-100 rounded-full mb-4"><Award className="w-10 h-10 text-indigo-600" /></div>
-            <h3 className="text-xl font-bold mb-4">Test yakunlandi!</h3>
-            <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto mb-6">
-              <div className="bg-emerald-50 p-4 rounded-lg"><div className="text-2xl font-bold text-emerald-600">{wpm}</div><div className="text-sm text-gray-500">WPM</div></div>
-              <div className="bg-sky-50 p-4 rounded-lg"><div className="text-2xl font-bold text-sky-600">{accuracy}%</div><div className="text-sm text-gray-500">Aniqlik</div></div>
-            </div>
-            <Button onClick={resetTest} className="bg-indigo-600 hover:bg-indigo-700"><RefreshCw className="w-4 h-4 mr-2" />Yangi test</Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+  const after = useCallback((ms: number, run: () => void) => { ids.current.push(window.setTimeout(run, ms)); }, []);
+  useEffect(() => clear, [clear]);
+  return { after, clear };
 }
 
-// 2. Math Quiz Component
-function MathQuiz() {
-  const [questions, setQuestions] = useState<{ question: string; answer: number; userAnswer: string }[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [score, setScore] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(15);
-  const [isActive, setIsActive] = useState(false);
-  const [bestScore, setBestScore] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const generateQuestions = () => {
-    const newQuestions = [];
-    for (let i = 0; i < 10; i++) {
-      const type = Math.random() > 0.5 ? '+' : '×';
-      let num1, num2;
-      if (type === '+') { num1 = Math.floor(Math.random() * 50) + 1; num2 = Math.floor(Math.random() * 50) + 1; }
-      else { num1 = Math.floor(Math.random() * 12) + 1; num2 = Math.floor(Math.random() * 12) + 1; }
-      const answer = type === '+' ? num1 + num2 : num1 * num2;
-      newQuestions.push({ question: `${num1} ${type} ${num2} = ?`, answer, userAnswer: '' });
-    }
-    return newQuestions;
-  };
-
-  const startQuiz = () => {
-    setQuestions(generateQuestions());
-    setCurrentIndex(0);
-    setScore(0);
-    setIsFinished(false);
-    setTimeLeft(15);
-    setIsActive(true);
-    const savedBest = localStorage.getItem('bestMathScore');
-    if (savedBest) setBestScore(parseInt(savedBest));
-  };
-
+function useCountdown(seconds: number, running: boolean, onEnd: () => void, round: number | string = 0) {
+  const [left, setLeft] = useState(seconds);
+  const end = useRef(onEnd);
+  end.current = onEnd;
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isActive && timeLeft > 0 && currentIndex < questions.length) {
-      timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
-    } else if (timeLeft === 0 && isActive) {
-      handleNextQuestion(true);
-    }
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, timeLeft, currentIndex]);
-
-  const handleNextQuestion = (isTimeout: boolean = false) => {
-    if (!isActive) return;
-    if (!isTimeout) {
-      const currentQuestion = questions[currentIndex];
-      const userAnswerNum = parseInt(currentQuestion.userAnswer);
-      if (!isNaN(userAnswerNum) && userAnswerNum === currentQuestion.answer) {
-        const newScore = score + 10;
-        setScore(newScore);
-        if (newScore > bestScore) { setBestScore(newScore); localStorage.setItem('bestMathScore', newScore.toString()); }
+    setLeft(seconds);
+    if (!running) return;
+    const until = performance.now() + seconds * 1000;
+    const id = window.setInterval(() => {
+      const next = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+      setLeft(next);
+      if (next === 0) {
+        window.clearInterval(id);
+        end.current();
       }
-    }
-    if (currentIndex + 1 < questions.length) {
-      setCurrentIndex(currentIndex + 1);
-      setTimeLeft(15);
-      inputRef.current?.focus();
-    } else {
-      setIsActive(false);
-      setIsFinished(true);
-    }
-  };
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [seconds, running, round]);
+  return left;
+}
 
-  const handleAnswerChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newQuestions = [...questions];
-    newQuestions[currentIndex].userAnswer = e.target.value;
-    setQuestions(newQuestions);
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => { if (e.key === 'Enter') handleNextQuestion(false); };
-
-  if (!isActive && !isFinished) {
-    return (
-      <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Calculator className="w-5 h-5 text-indigo-600" />Matematik test</CardTitle></CardHeader>
-        <CardContent className="p-6 text-center py-10">
-          <p className="text-gray-500 mb-4">10 ta savol, har biriga 15 soniya vaqtingiz bor</p>
-          {bestScore > 0 && <div className="flex justify-center mb-4"><StatPill label="Eng yaxshi" value={`${bestScore} ball`} /></div>}
-          <Button onClick={startQuiz} className="bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200"><Brain className="w-4 h-4 mr-2" />Testni boshlash</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (isFinished) {
-    const percentage = (score / 100) * 100;
-    const grade = percentage >= 80 ? "A'lo" : percentage >= 60 ? "Yaxshi" : percentage >= 40 ? "Qoniqarli" : "Yomon";
-    return (
-      <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Calculator className="w-5 h-5 text-indigo-600" />Natijalar</CardTitle></CardHeader>
-        <CardContent className="p-6 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-100 rounded-full mb-4"><TrendingUp className="w-10 h-10 text-indigo-600" /></div>
-          <h3 className="text-xl font-bold mb-4">Sizning natijangiz</h3>
-          <div className="grid grid-cols-2 gap-4 max-w-sm mx-auto mb-6">
-            <div className="bg-emerald-50 p-4 rounded-lg"><div className="text-2xl font-bold text-emerald-600">{score}</div><div className="text-sm text-gray-500">Ball</div></div>
-            <div className="bg-sky-50 p-4 rounded-lg"><div className="text-2xl font-bold text-sky-600">{percentage}%</div><div className="text-sm text-gray-500">Foiz</div></div>
-          </div>
-          <div className="mb-6"><span className={`px-4 py-2 rounded-full text-sm font-semibold ${grade === "A'lo" ? 'bg-emerald-100 text-emerald-700' : grade === "Yaxshi" ? 'bg-sky-100 text-sky-700' : grade === "Qoniqarli" ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}`}>{grade}</span></div>
-          <Button onClick={startQuiz} className="bg-indigo-600 hover:bg-indigo-700"><RefreshCw className="w-4 h-4 mr-2" />Qayta boshlash</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const currentQ = questions[currentIndex];
-  const progress = ((currentIndex + 1) / questions.length) * 100;
+function Hud({ children, time }: { children?: ReactNode; time?: { left: number; total: number; running: boolean; round?: number | string } }) {
+  const hurry = !!time && time.left <= 5;
   return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <div className="flex justify-between items-center">
-          <CardTitle className="flex items-center gap-2"><Calculator className="w-5 h-5 text-indigo-600" />Matematik test</CardTitle>
-          <div className="flex items-center gap-2"><Clock className="w-4 h-4 text-gray-500" /><span className={`font-mono text-xl font-bold ${timeLeft <= 5 ? 'text-red-600' : 'text-indigo-600'}`}>{timeLeft}</span><span className="text-gray-500">soniya</span></div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-6">
-        <div className="mb-4"><div className="flex justify-between text-sm text-gray-500 mb-2"><span>Savol {currentIndex + 1} / {questions.length}</span><span>Ball: {score}</span></div><div className="w-full bg-gray-200 rounded-full h-2"><div className="bg-indigo-600 h-2 rounded-full transition-all" style={{ width: `${progress}%` }}></div></div></div>
-        <div className="text-center py-8"><h3 className="text-2xl font-bold mb-6">{currentQ.question}</h3><input ref={inputRef} type="number" value={currentQ.userAnswer} onChange={handleAnswerChange} onKeyPress={handleKeyPress} className="w-32 text-center text-xl p-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 mx-auto" placeholder="?" autoFocus /></div>
-        <div className="flex justify-center gap-3"><Button onClick={() => handleNextQuestion(false)} className="bg-indigo-600 hover:bg-indigo-700">Keyingi savol<ChevronRight className="w-4 h-4 ml-2" /></Button></div>
-      </CardContent>
-    </Card>
+    <>
+      {time?.running && (
+        <span key={time.round} aria-hidden="true" className={`g-timebar absolute inset-x-0 top-0 h-2 ${hurry ? 'bg-[#D6453D]' : 'bg-[#17A3A0]'}`} style={{ animationDuration: `${time.total}s` }} />
+      )}
+      <div className="flex min-h-8 w-full items-center justify-between gap-4 text-lg font-semibold text-[#56617F]">
+        <div>{children}</div>
+        {time && (
+          <div className={hurry && time.running ? 'text-[#B3261E]' : ''}>
+            <span className="text-2xl font-extrabold tabular-nums">{time.left}</span> soniya
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
-// 3. Memory Card Game
-function MemoryGame() {
-  const [cards, setCards] = useState<{ id: number; emoji: string; isFlipped: boolean; isMatched: boolean }[]>([]);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+const Body = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
+  <div className={`flex w-full flex-1 flex-col items-center justify-center py-5 text-center ${className}`}>{children}</div>
+);
+
+function Intro({ icon: Icon, onStart, children }: { icon: LucideIcon; onStart: () => void; children: ReactNode }) {
+  return (
+    <Body>
+      <Icon aria-hidden="true" className="h-16 w-16 text-[#2443A8]" strokeWidth={1.5} />
+      <p className="mb-8 mt-6 max-w-md text-xl leading-relaxed text-[#56617F]">{children}</p>
+      <button type="button" onClick={onStart} className="g-button">O'yinni boshlash</button>
+    </Body>
+  );
+}
+
+function Result({ value, unit, record, children, onAgain }: { value: number; unit: string; record: boolean; children?: ReactNode; onAgain: () => void }) {
+  const [shown, setShown] = useState(0);
+  // Tez bosayotgan odam natijani ko'rmay qayta boshlab yubormasin
+  const [ready, setReady] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    titleRef.current?.focus({ preventScroll: true });
+    const timer = window.setTimeout(() => setReady(true), 800);
+    let frame = 0;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setShown(value);
+    else {
+      const start = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min(1, Math.max(0, (now - start) / 900));
+        setShown(Math.round(value * (1 - (1 - t) ** 3)));
+        if (t < 1) frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    }
+    return () => { window.clearTimeout(timer); cancelAnimationFrame(frame); };
+  }, [value]);
+
+  return (
+    <Body>
+      <div className="relative flex h-52 w-52 items-center justify-center text-[#101B3F]">
+        <span aria-hidden="true" className="g-big-star g-spin-in absolute inset-0" />
+        <span className="relative" aria-hidden="true">
+          <span className="block text-6xl font-extrabold leading-none tracking-tight tabular-nums">{shown}</span>
+          <span className="mt-1 block font-semibold">{unit}</span>
+        </span>
+        <span className="sr-only">{value} {unit}</span>
+      </div>
+      <h3 ref={titleRef} tabIndex={-1} className="mt-6 text-3xl font-extrabold tracking-tight outline-none">{record ? 'Yangi rekord!' : "O'yin tugadi"}</h3>
+      {children && <p className="mt-2 max-w-md text-lg text-[#56617F]">{children}</p>}
+      <button type="button" disabled={!ready} onClick={onAgain} className="g-button mt-7">Yana o'ynash</button>
+    </Body>
+  );
+}
+
+/** Javoblar yo'li: har bir savol bitta yulduzcha */
+function Trail({ total, results }: { total: number; results: boolean[] }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="img" aria-label={`${total} ta savoldan ${results.length} tasi o'tdi, ${results.filter(Boolean).length} ta to'g'ri`}>
+      {Array.from({ length: total }, (_, i) => (
+        <span key={`${i}-${i < results.length}`} className={`h-5 w-5 ${i < results.length ? 'g-pop' : ''}`} style={{ clipPath: STAR, background: i >= results.length ? '#CBD6EA' : results[i] ? '#17A3A0' : '#D6453D' }} />
+      ))}
+    </div>
+  );
+}
+
+// ---------- 1. Tez yozish ----------
+
+const TYPING_TEXTS = [
+  "JavaScript dasturlash tili veb-sahifalarni interaktiv qilish uchun ishlatiladi.",
+  "React.js bilan zamonaviy va tezkor veb-ilovalar yaratish juda oson va qiziqarli.",
+  "TypeScript JavaScriptga tiplar qo'shib, xatoliklarni kamaytiradi va kod sifatini oshiradi.",
+  "O'zbekiston Respublikasi mustaqillikka erishgach, rivojlanishning yangi bosqichiga chiqdi.",
+  "Dasturlashni o'rganish uchun sabr-toqat va doimiy amaliyot zarur.",
+];
+
+function TypingTest({ save }: PlayProps) {
+  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
+  const [text, setText] = useState(() => pickOther(TYPING_TEXTS));
+  const [typed, setTyped] = useState('');
+  const [result, setResult] = useState({ wpm: 0, accuracy: 0, record: false });
+  const startedAt = useRef(0);
+  const running = phase === 'play' && typed.length > 0;
+
+  const finish = (value: string) => {
+    const minutes = Math.max(1, performance.now() - startedAt.current) / 60000;
+    const target = text.split(' ');
+    const words = value.trim().split(/\s+/).filter((word, i) => word === target[i]).length;
+    const correct = [...value].filter((char, i) => char === text[i]).length;
+    const wpm = Math.round(words / minutes);
+    setResult({ wpm, accuracy: value ? Math.round((correct / value.length) * 100) : 0, record: save(wpm) });
+    setPhase('done');
+  };
+  const left = useCountdown(30, running, () => finish(typed));
+
+  const start = () => {
+    setText((previous) => pickOther(TYPING_TEXTS, previous));
+    setTyped('');
+    setPhase('play');
+  };
+  const onType = (raw: string) => {
+    const value = normalize(raw).replace(/\n/g, '').slice(0, text.length);
+    if (!typed && value) startedAt.current = performance.now();
+    setTyped(value);
+    if (value.length === text.length) finish(value);
+  };
+
+  if (phase === 'intro') return <Intro icon={Keyboard} onStart={start}>Vaqt birinchi harfni yozganingizda boshlanadi.</Intro>;
+  if (phase === 'done') return <Result value={result.wpm} unit="so'z/daqiqa" record={result.record} onAgain={start}>Aniqlik: {result.accuracy}%</Result>;
+
+  return (
+    <>
+      <Hud time={{ left, total: 30, running }}>{running ? '' : 'Yozishni boshlang'}</Hud>
+      <Body>
+        <div className="relative w-full rounded-2xl p-3 text-left focus-within:ring-2 focus-within:ring-[#8C99B8]">
+          <p aria-hidden="true" className="text-[clamp(1.5rem,2.7vw,2.25rem)] font-semibold leading-[1.6]">
+            {[...text].map((char, i) => (
+              <span key={i} className={i === typed.length ? 'g-caret text-[#6B7591]' : i > typed.length ? 'text-[#6B7591]' : typed[i] === char ? 'text-[#0B7A77]' : 'bg-[#FBDAD7] text-[#B3261E]'}>{char}</span>
+            ))}
+          </p>
+          <textarea
+            autoFocus
+            value={typed}
+            onChange={(e) => onType(e.target.value)}
+            onPaste={(e) => e.preventDefault()}
+            onSelect={(e) => {
+              const end = e.currentTarget.value.length;
+              if (e.currentTarget.selectionStart !== end) e.currentTarget.setSelectionRange(end, end);
+            }}
+            aria-label={`Shu matnni yozing: ${text}`}
+            spellCheck={false}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            className="absolute inset-0 h-full w-full cursor-text resize-none text-base opacity-0"
+          />
+        </div>
+      </Body>
+    </>
+  );
+}
+
+// ---------- 2. Matematika ----------
+
+const makeSums = () =>
+  Array.from({ length: 10 }, () => {
+    const plus = Math.random() > 0.5;
+    const a = random(plus ? 50 : 12) + 1;
+    const b = random(plus ? 50 : 12) + 1;
+    return { text: `${a} ${plus ? '+' : '×'} ${b}`, answer: plus ? a + b : a * b };
+  });
+
+function MathQuiz({ save }: PlayProps) {
+  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
+  const [sums, setSums] = useState(makeSums);
+  const [results, setResults] = useState<boolean[]>([]);
+  const [answer, setAnswer] = useState('');
+  const [record, setRecord] = useState(false);
+  const index = results.length;
+  const score = results.filter(Boolean).length * 10;
+
+  const next = (correct: boolean) => {
+    const all = [...results, correct];
+    setResults(all);
+    setAnswer('');
+    if (all.length === sums.length) {
+      setRecord(save(all.filter(Boolean).length * 10));
+      setPhase('done');
+    }
+  };
+  const left = useCountdown(15, phase === 'play', () => next(false), index);
+  const start = () => { setSums(makeSums()); setResults([]); setAnswer(''); setPhase('play'); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (answer.trim()) next(Number(answer) === sums[index].answer);
+  };
+
+  if (phase === 'intro') return <Intro icon={Calculator} onStart={start}>Javobni yozib, Enter tugmasini bosing. Vaqt tugasa, keyingi savolga o'tiladi.</Intro>;
+  if (phase === 'done') {
+    const grade = score >= 80 ? "A'lo natija" : score >= 60 ? 'Yaxshi natija' : score >= 40 ? 'Qoniqarli natija' : "Mashq qilsangiz, tezlashasiz";
+    return <Result value={score} unit="ball" record={record} onAgain={start}>{grade}: 10 ta savoldan {score / 10} tasi to'g'ri.</Result>;
+  }
+  return (
+    <>
+      <Hud time={{ left, total: 15, running: true, round: index }}><Trail total={10} results={results} /></Hud>
+      <Body>
+        <p key={index} className="g-rise text-[clamp(3.5rem,9vw,7rem)] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{sums[index].text}</p>
+        <form onSubmit={submit} className="mt-10 flex gap-3">
+          <input autoFocus inputMode="numeric" autoComplete="off" aria-label="Javob" value={answer} onChange={(e) => setAnswer(e.target.value.replace(/\D/g, '').slice(0, 4))} className="g-input w-32" />
+          <button type="submit" disabled={!answer} className="g-button">Javob berish</button>
+        </form>
+        <button type="button" onClick={() => next(false)} className="g-link mt-3">O'tkazib yuborish</button>
+      </Body>
+    </>
+  );
+}
+
+// ---------- 3. Xotira ----------
+
+const MEMORY_ITEMS: { name: string; icon: LucideIcon; bg: string }[] = [
+  { name: 'Raketa', icon: Rocket, bg: '#FCE5B2' },
+  { name: 'Atom', icon: Atom, bg: '#C9EDEB' },
+  { name: 'Kitob', icon: BookOpen, bg: '#D3E0FB' },
+  { name: 'Kod', icon: Code, bg: '#E4DAF8' },
+  { name: 'Globus', icon: Globe, bg: '#D2EBCB' },
+  { name: 'Lampochka', icon: Lightbulb, bg: '#FFF0A8' },
+  { name: 'Nota', icon: Music, bg: '#FBD5E3' },
+  { name: 'Kubok', icon: Trophy, bg: '#FFD9BF' },
+];
+const deal = () => shuffle([...MEMORY_ITEMS.keys(), ...MEMORY_ITEMS.keys()]);
+
+function MemoryGame({ save }: PlayProps) {
+  const [deck, setDeck] = useState(deal);
+  const [round, setRound] = useState(0);
+  const [open, setOpen] = useState<number[]>([]);
+  const [matched, setMatched] = useState<number[]>([]);
   const [moves, setMoves] = useState(0);
-  const [matchedPairs, setMatchedPairs] = useState(0);
-  const [isGameComplete, setIsGameComplete] = useState(false);
-  const [bestMoves, setBestMoves] = useState(0);
+  const [done, setDone] = useState<{ record: boolean } | null>(null);
+  const { after, clear } = useTimers();
 
-  const emojis = ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼'];
-
-  useEffect(() => {
-    startNewGame();
-    const savedBest = localStorage.getItem('bestMemoryMoves');
-    if (savedBest) setBestMoves(parseInt(savedBest));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const startNewGame = () => {
-    const shuffledCards = [...emojis, ...emojis]
-      .sort(() => Math.random() - 0.5)
-      .map((emoji, index) => ({ id: index, emoji, isFlipped: false, isMatched: false }));
-    setCards(shuffledCards);
-    setSelectedIndex(null);
+  const start = () => {
+    clear();
+    setDeck(deal());
+    setRound((r) => r + 1);
+    setOpen([]);
+    setMatched([]);
     setMoves(0);
-    setMatchedPairs(0);
-    setIsGameComplete(false);
+    setDone(null);
   };
-
-  const handleCardClick = (index: number) => {
-    if (cards[index].isMatched || cards[index].isFlipped || isGameComplete || selectedIndex !== null && cards[selectedIndex] === undefined) return;
-    if (selectedIndex === null) {
-      const newCards = [...cards];
-      newCards[index].isFlipped = true;
-      setCards(newCards);
-      setSelectedIndex(index);
-    } else {
-      const newCards = [...cards];
-      newCards[index].isFlipped = true;
-      const newMoves = moves + 1;
-      setMoves(newMoves);
-      if (cards[selectedIndex].emoji === cards[index].emoji) {
-        newCards[selectedIndex].isMatched = true;
-        newCards[index].isMatched = true;
-        const newMatched = matchedPairs + 1;
-        setMatchedPairs(newMatched);
-        setCards(newCards);
-        setSelectedIndex(null);
-        if (newMatched === emojis.length) {
-          setIsGameComplete(true);
-          if (bestMoves === 0 || newMoves < bestMoves) {
-            setBestMoves(newMoves);
-            localStorage.setItem('bestMemoryMoves', newMoves.toString());
-          }
-        }
-      } else {
-        setCards(newCards);
-        setTimeout(() => {
-          setCards(prev => {
-            const resetCards = [...prev];
-            resetCards[selectedIndex].isFlipped = false;
-            resetCards[index].isFlipped = false;
-            return resetCards;
-          });
-          setSelectedIndex(null);
-        }, 800);
-      }
+  const flip = (i: number) => {
+    if (open.length === 2 || open.includes(i) || matched.includes(deck[i])) return;
+    const now = [...open, i];
+    setOpen(now);
+    if (now.length < 2) return;
+    const total = moves + 1;
+    setMoves(total);
+    if (deck[now[0]] !== deck[now[1]]) {
+      after(850, () => setOpen([]));
+      return;
     }
+    const all = [...matched, deck[i]];
+    setMatched(all);
+    setOpen([]);
+    if (all.length === MEMORY_ITEMS.length) after(900, () => setDone({ record: save(total) }));
   };
 
+  if (done) return <Result value={moves} unit="harakat" record={done.record} onAgain={start}>Barcha 8 ta juftlikni topdingiz.</Result>;
   return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <CardTitle className="flex items-center gap-2"><MemoryStick className="w-5 h-5 text-indigo-600" />Xotira o'yini</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6">
-        <div className="flex flex-wrap gap-2 justify-between mb-4">
-          <StatPill label="Harakatlar" value={moves} />
-          <StatPill label="Juftliklar" value={`${matchedPairs}/${emojis.length}`} tone="blue" />
-          <StatPill label="Eng yaxshi" value={bestMoves || '-'} tone="amber" />
-        </div>
-        {isGameComplete && <div className="text-center mb-4 p-4 bg-emerald-50 rounded-xl"><Award className="w-8 h-8 text-emerald-600 mx-auto mb-2" /><h3 className="text-lg font-bold text-emerald-700">Tabriklaymiz!</h3><p className="text-emerald-600">{moves} ta harakatda o'yinni tugatdingiz!</p><Button onClick={startNewGame} className="mt-2 bg-emerald-600 hover:bg-emerald-700">Yangi o'yin</Button></div>}
-        {!isGameComplete && (
-          <div className="grid grid-cols-4 gap-3">
-            {cards.map((card, index) => (
-              <button key={card.id} onClick={() => handleCardClick(index)} className={`aspect-square text-3xl rounded-xl transition-all duration-300 ${card.isMatched ? 'bg-emerald-100 scale-95' : card.isFlipped ? 'bg-indigo-100 shadow-md scale-105' : 'bg-gray-100 hover:bg-gray-200'} flex items-center justify-center`}>
-                {(card.isFlipped || card.isMatched) ? card.emoji : '?'}
-              </button>
-            ))}
-          </div>
-        )}
-        {!isGameComplete && <div className="mt-4 text-center"><Button variant="outline" onClick={startNewGame}>Yangi o'yin</Button></div>}
-      </CardContent>
-    </Card>
-  );
-}
-
-// 4. Quick Reaction Game (Reaksiya tezligi)
-function ReactionGame() {
-  const [gameState, setGameState] = useState<'idle' | 'waiting' | 'ready' | 'gameover'>('idle');
-  const [reactionTime, setReactionTime] = useState(0);
-  const [bestTime, setBestTime] = useState(0);
-  const [timeoutId, setTimeoutId] = useState<NodeJS.Timeout | null>(null);
-  const [startTime, setStartTime] = useState(0);
-
-  useEffect(() => {
-    const savedBest = localStorage.getItem('bestReactionTime');
-    if (savedBest) setBestTime(parseInt(savedBest));
-  }, []);
-
-  const startGame = () => {
-    setGameState('waiting');
-    const delay = Math.random() * 3000 + 2000;
-    const id = setTimeout(() => {
-      setGameState('ready');
-      setStartTime(Date.now());
-    }, delay);
-    setTimeoutId(id);
-  };
-
-  const handleClick = () => {
-    if (gameState === 'ready') {
-      const reaction = Date.now() - startTime;
-      setReactionTime(reaction);
-      if (timeoutId) clearTimeout(timeoutId);
-      setGameState('gameover');
-      if (bestTime === 0 || reaction < bestTime) {
-        setBestTime(reaction);
-        localStorage.setItem('bestReactionTime', reaction.toString());
-      }
-    } else if (gameState === 'waiting') {
-      if (timeoutId) clearTimeout(timeoutId);
-      setGameState('gameover');
-      setReactionTime(-1);
-    }
-  };
-
-  const resetGame = () => {
-    if (timeoutId) clearTimeout(timeoutId);
-    setGameState('idle');
-    setReactionTime(0);
-  };
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <CardTitle className="flex items-center gap-2"><Zap className="w-5 h-5 text-indigo-600" />Reaksiya tezligi</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6 text-center">
-        <div className="flex justify-center mb-4"><StatPill label="Eng yaxshi" value={bestTime > 0 ? `${bestTime}ms` : '-'} /></div>
-        <div onClick={handleClick} className={`h-64 rounded-xl cursor-pointer transition-all flex items-center justify-center text-2xl font-bold select-none ${gameState === 'idle' ? 'bg-gray-100 text-gray-400' : gameState === 'waiting' ? 'bg-amber-100 text-amber-600' : gameState === 'ready' ? 'bg-emerald-500 text-white animate-pulse' : 'bg-red-50 text-red-600'}`}>
-          {gameState === 'idle' && 'Boshlash uchun bosing'}
-          {gameState === 'waiting' && 'Kuting... Yashil rangni kuting!'}
-          {gameState === 'ready' && 'BOSING!!!'}
-          {gameState === 'gameover' && (reactionTime === -1 ? 'Juda erta bosdingiz!' : `${reactionTime}ms`)}
-        </div>
-        <div className="mt-4 flex gap-3 justify-center">
-          {gameState === 'idle' && <Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200">Boshlash</Button>}
-          {gameState === 'gameover' && <Button onClick={resetGame} className="bg-indigo-600 hover:bg-indigo-700">Qayta o'ynash</Button>}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// 5. Number Guessing Game
-function NumberGuessingGame() {
-  const [secretNumber, setSecretNumber] = useState(0);
-  const [guess, setGuess] = useState('');
-  const [message, setMessage] = useState('');
-  const [attempts, setAttempts] = useState(0);
-  const [bestAttempts, setBestAttempts] = useState(0);
-  const [isGameOver, setIsGameOver] = useState(false);
-
-  useEffect(() => {
-    startNewGame();
-    const savedBest = localStorage.getItem('bestGuessAttempts');
-    if (savedBest) setBestAttempts(parseInt(savedBest));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const startNewGame = () => {
-    setSecretNumber(Math.floor(Math.random() * 100) + 1);
-    setGuess('');
-    setMessage('1 dan 100 gacha son o\'yladim. Toping!');
-    setAttempts(0);
-    setIsGameOver(false);
-  };
-
-  const handleGuess = () => {
-    if (isGameOver) return;
-    const guessNum = parseInt(guess);
-    if (isNaN(guessNum)) { setMessage('Iltimos, son kiriting!'); return; }
-    const newAttempts = attempts + 1;
-    setAttempts(newAttempts);
-    if (guessNum === secretNumber) {
-      setMessage(`Tabriklaymiz! ${newAttempts} ta urinishda topdingiz!`);
-      setIsGameOver(true);
-      if (bestAttempts === 0 || newAttempts < bestAttempts) {
-        setBestAttempts(newAttempts);
-        localStorage.setItem('bestGuessAttempts', newAttempts.toString());
-      }
-    } else if (guessNum < secretNumber) setMessage('Kattaroq son kiriting ⬆️');
-    else setMessage('Kichikroq son kiriting ⬇️');
-    setGuess('');
-  };
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <CardTitle className="flex items-center gap-2"><Target className="w-5 h-5 text-indigo-600" />Son topish o'yini</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6 text-center">
-        <div className="flex justify-center mb-4"><StatPill label="Eng yaxshi" value={bestAttempts > 0 ? `${bestAttempts} ta urinish` : '-'} /></div>
-        <div className="bg-gray-50 p-6 rounded-lg mb-4"><p className="text-gray-600">{message}</p></div>
-        {!isGameOver && (
-          <div className="flex gap-3 justify-center"><input type="number" value={guess} onChange={(e) => setGuess(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleGuess()} className="w-32 text-center p-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Son" autoFocus /><Button onClick={handleGuess} className="bg-indigo-600 hover:bg-indigo-700">Tekshirish</Button></div>
-        )}
-        {isGameOver && <Button onClick={startNewGame} className="bg-indigo-600 hover:bg-indigo-700">Yangi o'yin</Button>}
-      </CardContent>
-    </Card>
-  );
-}
-
-// 6. Word Scramble (So'z topish)
-function WordScramble() {
-  const words = ['DASTURLASH', 'REAKSIYA', 'KOMPYUTER', 'PROTSESSOR', 'MONITOR', 'KLAVIATURA', 'INTERNET', 'TEXNOLOGIYA'];
-  const [currentWord, setCurrentWord] = useState('');
-  const [scrambledWord, setScrambledWord] = useState('');
-  const [userGuess, setUserGuess] = useState('');
-  const [score, setScore] = useState(0);
-  const [message, setMessage] = useState('');
-  const [bestScore, setBestScore] = useState(0);
-
-  useEffect(() => {
-    loadNewWord();
-    const savedBest = localStorage.getItem('bestScrambleScore');
-    if (savedBest) setBestScore(parseInt(savedBest));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const scrambleWord = (word: string) => {
-    let scrambled = word;
-    // avoid accidentally returning the original word
-    while (scrambled === word) {
-      scrambled = word.split('').sort(() => Math.random() - 0.5).join('');
-    }
-    return scrambled;
-  };
-
-  const loadNewWord = () => {
-    const newWord = words[Math.floor(Math.random() * words.length)];
-    setCurrentWord(newWord);
-    setScrambledWord(scrambleWord(newWord));
-    setUserGuess('');
-    setMessage('');
-  };
-
-  const checkAnswer = () => {
-    if (userGuess.toUpperCase() === currentWord) {
-      const newScore = score + 10;
-      setScore(newScore);
-      setMessage('✅ To\'g\'ri! +10 ball');
-      if (newScore > bestScore) { setBestScore(newScore); localStorage.setItem('bestScrambleScore', newScore.toString()); }
-      loadNewWord();
-    } else {
-      setMessage('❌ Noto\'g\'ri! Qaytadan urinib ko\'ring');
-    }
-    setUserGuess('');
-  };
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <CardTitle className="flex items-center gap-2"><Shuffle className="w-5 h-5 text-indigo-600" />So'z topish o'yini</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6 text-center">
-        <div className="flex justify-center gap-2 mb-4"><StatPill label="Ball" value={score} /><StatPill label="Eng yaxshi" value={bestScore} tone="amber" /></div>
-        <div className="bg-gray-50 p-8 rounded-lg mb-4"><h3 className="text-2xl font-bold tracking-wider">{scrambledWord}</h3></div>
-        <div className="flex gap-3 justify-center mb-4"><input type="text" value={userGuess} onChange={(e) => setUserGuess(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && checkAnswer()} className="flex-1 max-w-xs p-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="So'zni yozing" autoFocus /><Button onClick={checkAnswer} className="bg-indigo-600 hover:bg-indigo-700">Tekshirish</Button></div>
-        {message && <p className={`text-sm ${message.includes('✅') ? 'text-emerald-600' : 'text-red-600'}`}>{message}</p>}
-      </CardContent>
-    </Card>
-  );
-}
-
-// 7. True False Quiz (Mantiqiy savollar)
-function TrueFalseQuiz() {
-  const questions = [
-    { text: "Dasturlash tillari kompyuterga tushunarli tilda buyruq berish imkonini beradi.", answer: true },
-    { text: "JavaScript faqat frontend uchun ishlatiladi.", answer: false },
-    { text: "Python dasturlash tili 1991 yilda yaratilgan.", answer: true },
-    { text: "HTML dasturlash tili hisoblanadi.", answer: false },
-    { text: "React.js Facebook tomonidan yaratilgan.", answer: true },
-    { text: "CSS yordamida ma'lumotlar bazasi boshqariladi.", answer: false },
-  ];
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [score, setScore] = useState(0);
-  const [isFinished, setIsFinished] = useState(false);
-  const [bestScore, setBestScore] = useState(0);
-
-  useEffect(() => {
-    const savedBest = localStorage.getItem('bestQuizScore');
-    if (savedBest) setBestScore(parseInt(savedBest));
-  }, []);
-
-  const handleAnswer = (answer: boolean) => {
-    if (questions[currentIndex].answer === answer) {
-      const newScore = score + 10;
-      setScore(newScore);
-      if (newScore > bestScore) { setBestScore(newScore); localStorage.setItem('bestQuizScore', newScore.toString()); }
-    }
-    if (currentIndex + 1 < questions.length) setCurrentIndex(currentIndex + 1);
-    else setIsFinished(true);
-  };
-
-  const restartQuiz = () => { setCurrentIndex(0); setScore(0); setIsFinished(false); };
-
-  if (isFinished) {
-    return (
-      <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Brain className="w-5 h-5 text-indigo-600" />Natijalar</CardTitle></CardHeader>
-        <CardContent className="p-6 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-100 rounded-full mb-4"><Award className="w-10 h-10 text-indigo-600" /></div>
-          <h3 className="text-xl font-bold mb-4">Test yakunlandi!</h3>
-          <div className="text-4xl font-bold text-indigo-600 mb-2">{score} / {questions.length * 10}</div>
-          <div className="mb-6 text-gray-500">Eng yaxshi natija: {bestScore}</div>
-          <Button onClick={restartQuiz} className="bg-indigo-600 hover:bg-indigo-700"><RefreshCw className="w-4 h-4 mr-2" />Qayta boshlash</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Lightbulb className="w-5 h-5 text-indigo-600" />Mantiqiy savollar</CardTitle></CardHeader>
-      <CardContent className="p-6">
-        <div className="mb-4"><div className="flex justify-between text-sm text-gray-500"><span>Savol {currentIndex + 1} / {questions.length}</span><span>Ball: {score}</span></div><div className="w-full bg-gray-200 rounded-full h-2"><div className="bg-indigo-600 h-2 rounded-full transition-all" style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}></div></div></div>
-        <div className="bg-gray-50 p-8 rounded-lg mb-6 min-h-[150px] flex items-center justify-center"><p className="text-lg text-center">{questions[currentIndex].text}</p></div>
-        <div className="flex gap-4 justify-center"><Button onClick={() => handleAnswer(true)} className="flex-1 bg-emerald-600 hover:bg-emerald-700">✅ To'g'ri</Button><Button onClick={() => handleAnswer(false)} className="flex-1 bg-red-600 hover:bg-red-700">❌ Noto'g'ri</Button></div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// 8. Click Counter Challenge
-function ClickCounter() {
-  const [clicks, setClicks] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(10);
-  const [isActive, setIsActive] = useState(false);
-  const [bestClicks, setBestClicks] = useState(0);
-
-  useEffect(() => {
-    const savedBest = localStorage.getItem('bestClickCount');
-    if (savedBest) setBestClicks(parseInt(savedBest));
-  }, []);
-
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isActive && timeLeft > 0) timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
-    else if (timeLeft === 0 && isActive) {
-      setIsActive(false);
-      setClicks(prev => {
-        if (prev > bestClicks) { setBestClicks(prev); localStorage.setItem('bestClickCount', prev.toString()); }
-        return prev;
-      });
-    }
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, timeLeft]);
-
-  const startGame = () => { setClicks(0); setTimeLeft(10); setIsActive(true); };
-  const handleClick = () => { if (isActive) setClicks(clicks + 1); };
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Flame className="w-5 h-5 text-indigo-600" />Click tezligi</CardTitle></CardHeader>
-      <CardContent className="p-6 text-center">
-        <div className="flex justify-center gap-2 mb-4"><StatPill label="Eng yaxshi" value={bestClicks} tone="amber" /><StatPill label="Vaqt" value={`${timeLeft}s`} tone="blue" /></div>
-        {!isActive && timeLeft === 10 && <Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200">Boshlash</Button>}
-        {isActive && <div onClick={handleClick} className="h-64 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl flex items-center justify-center cursor-pointer hover:from-indigo-600 hover:to-indigo-700 transition-all select-none active:scale-[0.99]"><div className="text-center"><div className="text-6xl font-bold text-white mb-2">{clicks}</div><p className="text-white">Bu yerga bosing!</p></div></div>}
-        {!isActive && timeLeft === 0 && <div><div className="text-4xl font-bold text-indigo-600 mb-4">{clicks} marta</div><Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700">Qayta o'ynash</Button></div>}
-      </CardContent>
-    </Card>
-  );
-}
-
-// 9. Stroop Test (Rang-so'z testi) — yangi o'yin
-function StroopTest() {
-  const colorNames = [
-    { name: 'QIZIL', hex: '#dc2626' },
-    { name: "KO'K", hex: '#2563eb' },
-    { name: 'YASHIL', hex: '#16a34a' },
-    { name: 'SARIQ', hex: '#ca8a04' },
-    { name: 'BINAFSHA', hex: '#9333ea' },
-  ];
-  const [round, setRound] = useState<{ word: string; inkHex: string; inkName: string } | null>(null);
-  const [options, setOptions] = useState<string[]>([]);
-  const [score, setScore] = useState(0);
-  const [lives, setLives] = useState(3);
-  const [timeLeft, setTimeLeft] = useState(45);
-  const [isActive, setIsActive] = useState(false);
-  const [isFinished, setIsFinished] = useState(false);
-  const [bestScore, setBestScore] = useState(0);
-  const [flash, setFlash] = useState<'correct' | 'wrong' | null>(null);
-
-  useEffect(() => {
-    const savedBest = localStorage.getItem('bestStroopScore');
-    if (savedBest) setBestScore(parseInt(savedBest));
-  }, []);
-
-  const newRound = () => {
-    const wordChoice = colorNames[Math.floor(Math.random() * colorNames.length)];
-    let inkChoice = colorNames[Math.floor(Math.random() * colorNames.length)];
-    // sometimes force a mismatch to keep the test meaningful
-    if (Math.random() > 0.15 && inkChoice.name === wordChoice.name) {
-      inkChoice = colorNames[(colorNames.indexOf(inkChoice) + 1) % colorNames.length];
-    }
-    const shuffledOptions = [...colorNames].sort(() => Math.random() - 0.5).map(c => c.name);
-    setRound({ word: wordChoice.name, inkHex: inkChoice.hex, inkName: inkChoice.name });
-    setOptions(shuffledOptions);
-  };
-
-  const startGame = () => {
-    setScore(0);
-    setLives(3);
-    setTimeLeft(45);
-    setIsActive(true);
-    setIsFinished(false);
-    newRound();
-  };
-
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (isActive && timeLeft > 0 && lives > 0) {
-      timer = setTimeout(() => setTimeLeft(t => t - 1), 1000);
-    } else if (isActive && (timeLeft === 0 || lives === 0)) {
-      setIsActive(false);
-      setIsFinished(true);
-      setScore(s => {
-        if (s > bestScore) { setBestScore(s); localStorage.setItem('bestStroopScore', s.toString()); }
-        return s;
-      });
-    }
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, timeLeft, lives]);
-
-  const handleAnswer = (chosenName: string) => {
-    if (!isActive || !round) return;
-    if (chosenName === round.inkName) {
-      setScore(s => s + 10);
-      setFlash('correct');
-    } else {
-      setLives(l => l - 1);
-      setFlash('wrong');
-    }
-    setTimeout(() => setFlash(null), 250);
-    newRound();
-  };
-
-  if (!isActive && !isFinished) {
-    return (
-      <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Palette className="w-5 h-5 text-indigo-600" />Rang-so'z testi</CardTitle></CardHeader>
-        <CardContent className="p-6 text-center py-10">
-          <p className="text-gray-500 mb-2">So'zning ma'nosiga emas, harflar <strong>rangiga</strong> qarab tugmani bosing.</p>
-          <p className="text-gray-400 text-sm mb-4">3 ta jonli, 45 soniya vaqt bor</p>
-          {bestScore > 0 && <div className="flex justify-center mb-4"><StatPill label="Eng yaxshi" value={`${bestScore} ball`} /></div>}
-          <Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200"><Palette className="w-4 h-4 mr-2" />Testni boshlash</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  if (isFinished) {
-    return (
-      <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white"><CardTitle className="flex items-center gap-2"><Palette className="w-5 h-5 text-indigo-600" />Natijalar</CardTitle></CardHeader>
-        <CardContent className="p-6 text-center">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-indigo-100 rounded-full mb-4"><Award className="w-10 h-10 text-indigo-600" /></div>
-          <h3 className="text-xl font-bold mb-4">Test yakunlandi!</h3>
-          <div className="text-4xl font-bold text-indigo-600 mb-2">{score} ball</div>
-          <div className="mb-6 text-gray-500">Eng yaxshi natija: {bestScore}</div>
-          <Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700"><RefreshCw className="w-4 h-4 mr-2" />Qayta boshlash</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <Card className={`border-0 shadow-lg rounded-2xl overflow-hidden transition-colors ${flash === 'correct' ? 'ring-2 ring-emerald-400' : flash === 'wrong' ? 'ring-2 ring-red-400' : ''}`}>
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <div className="flex justify-between items-center">
-          <CardTitle className="flex items-center gap-2"><Palette className="w-5 h-5 text-indigo-600" />Rang-so'z testi</CardTitle>
-          <div className="flex items-center gap-3">
-            <span className="text-red-500">{'❤️'.repeat(lives)}</span>
-            <div className="flex items-center gap-1"><Clock className="w-4 h-4 text-gray-500" /><span className={`font-mono font-bold ${timeLeft <= 10 ? 'text-red-600' : 'text-indigo-600'}`}>{timeLeft}s</span></div>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-6">
-        <div className="text-center mb-3 text-sm text-gray-500">Ball: {score}</div>
-        <div className="bg-gray-50 rounded-lg py-10 mb-6 flex items-center justify-center">
-          {round && <span className="text-4xl font-extrabold tracking-wide" style={{ color: round.inkHex }}>{round.word}</span>}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          {options.map((name) => (
-            <Button key={name} variant="outline" onClick={() => handleAnswer(name)} className="py-6 text-base font-semibold">
-              {name}
-            </Button>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// 10. Sequence Memory (Ketma-ketlikni eslab qolish) — yangi o'yin
-function SequenceMemory() {
-  const padColors = [
-    { id: 0, base: 'bg-red-200', active: 'bg-red-500' },
-    { id: 1, base: 'bg-sky-200', active: 'bg-sky-500' },
-    { id: 2, base: 'bg-emerald-200', active: 'bg-emerald-500' },
-    { id: 3, base: 'bg-amber-200', active: 'bg-amber-500' },
-  ];
-  const [sequence, setSequence] = useState<number[]>([]);
-  const [playerStep, setPlayerStep] = useState(0);
-  const [activePad, setActivePad] = useState<number | null>(null);
-  const [status, setStatus] = useState<'idle' | 'showing' | 'input' | 'gameover'>('idle');
-  const [level, setLevel] = useState(0);
-  const [bestLevel, setBestLevel] = useState(0);
-
-  useEffect(() => {
-    const savedBest = localStorage.getItem('bestSequenceLevel');
-    if (savedBest) setBestLevel(parseInt(savedBest));
-  }, []);
-
-  const playSequence = async (seq: number[]) => {
-    setStatus('showing');
-    for (let i = 0; i < seq.length; i++) {
-      await new Promise(res => setTimeout(res, 450));
-      setActivePad(seq[i]);
-      await new Promise(res => setTimeout(res, 350));
-      setActivePad(null);
-    }
-    setPlayerStep(0);
-    setStatus('input');
-  };
-
-  const startGame = () => {
-    const first = [Math.floor(Math.random() * 4)];
-    setSequence(first);
-    setLevel(1);
-    setStatus('idle');
-    setTimeout(() => playSequence(first), 300);
-  };
-
-  const handlePadClick = (id: number) => {
-    if (status !== 'input') return;
-    if (id === sequence[playerStep]) {
-      if (playerStep + 1 === sequence.length) {
-        const nextLevel = level + 1;
-        const nextSeq = [...sequence, Math.floor(Math.random() * 4)];
-        setSequence(nextSeq);
-        setLevel(nextLevel);
-        setStatus('idle');
-        setTimeout(() => playSequence(nextSeq), 600);
-      } else {
-        setPlayerStep(playerStep + 1);
-      }
-    } else {
-      setStatus('gameover');
-      const finalLevel = level - 1;
-      if (finalLevel > bestLevel) {
-        setBestLevel(finalLevel);
-        localStorage.setItem('bestSequenceLevel', finalLevel.toString());
-      }
-    }
-  };
-
-  return (
-    <Card className="border-0 shadow-lg rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-gray-100 bg-gradient-to-r from-indigo-50 to-white">
-        <CardTitle className="flex items-center gap-2"><ListOrdered className="w-5 h-5 text-indigo-600" />Ketma-ketlikni eslab qolish</CardTitle>
-      </CardHeader>
-      <CardContent className="p-6 text-center">
-        <div className="flex justify-center gap-2 mb-4">
-          <StatPill label="Daraja" value={status === 'gameover' ? Math.max(level - 1, 0) : level} tone="blue" />
-          <StatPill label="Eng yaxshi" value={bestLevel} tone="amber" />
-        </div>
-
-        {status === 'idle' && level === 0 && (
-          <div className="py-6">
-            <p className="text-gray-500 mb-4">Yonib o'tgan ketma-ketlikni xuddi shu tartibda takrorlang</p>
-            <Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700 shadow-md shadow-indigo-200">Boshlash</Button>
-          </div>
-        )}
-
-        {status === 'gameover' && (
-          <div className="py-4 mb-4">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-red-50 rounded-full mb-3"><RefreshCw className="w-8 h-8 text-red-500" /></div>
-            <p className="text-gray-700 font-semibold mb-1">O'yin tugadi</p>
-            <p className="text-gray-500 mb-4">Siz {Math.max(level - 1, 0)}-darajaga yetdingiz</p>
-            <Button onClick={startGame} className="bg-indigo-600 hover:bg-indigo-700">Qayta boshlash</Button>
-          </div>
-        )}
-
-        {(status === 'showing' || status === 'input') && (
-          <p className="text-sm text-gray-500 mb-4">{status === 'showing' ? "Ketma-ketlikka diqqat bilan qarang..." : 'Endi navbat sizda!'}</p>
-        )}
-
-        {(status === 'showing' || status === 'input') && (
-          <div className="grid grid-cols-2 gap-3 max-w-xs mx-auto">
-            {padColors.map((pad) => (
-              <button
-                key={pad.id}
-                onClick={() => handlePadClick(pad.id)}
-                disabled={status !== 'input'}
-                className={`h-24 rounded-xl transition-all duration-150 ${activePad === pad.id ? `${pad.active} scale-95 shadow-lg` : pad.base} ${status === 'input' ? 'hover:opacity-80 cursor-pointer' : 'cursor-default'}`}
-              />
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// Main Games Page
-export function Games() {
-  const [activeTab, setActiveTab] = useState<'typing' | 'math' | 'memory' | 'reaction' | 'guess' | 'scramble' | 'quiz' | 'clicker' | 'stroop' | 'sequence'>('typing');
-
-  const tabs = [
-    { id: 'typing', name: 'Tez yozish', icon: Keyboard },
-    { id: 'math', name: 'Matematika', icon: Calculator },
-    { id: 'memory', name: 'Xotira', icon: MemoryStick },
-    { id: 'reaction', name: 'Reaksiya', icon: Zap },
-    { id: 'guess', name: 'Son topish', icon: Target },
-    { id: 'scramble', name: "So'z topish", icon: Shuffle },
-    { id: 'quiz', name: 'Mantiq', icon: Brain },
-    { id: 'clicker', name: 'Click tezligi', icon: Flame },
-    { id: 'stroop', name: 'Rang-so\'z', icon: Palette },
-    { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered },
-  ] as const;
-
-  return (
-    <div className="min-h-screen bg-gray-50 pb-12">
-      <Header />
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 flex items-center justify-center gap-2">
-            <Gamepad2 className="w-8 h-8 text-indigo-600" />
-            Aqliy o'yinlar va trenajyorlar
-          </h1>
-          <p className="text-gray-500 mt-2">Miyangizni mashq qildiring va o'yinlar orqali o'z mahoratingizni sinang</p>
-        </div>
-
-        {/* Tab navigatsiyasi */}
-        <div className="flex flex-wrap gap-2 justify-center mb-8 bg-white p-2 rounded-xl shadow-sm max-w-4xl mx-auto">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
+    <>
+      <Hud>{matched.length} / 8 juftlik, {moves} ta harakat</Hud>
+      <Body>
+        <div key={round} className="grid w-full max-w-[380px] grid-cols-4 gap-2.5 sm:gap-3">
+          {deck.map((id, i) => {
+            const item = MEMORY_ITEMS[id];
+            const found = matched.includes(id);
+            const shown = found || open.includes(i);
             return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                  activeTab === tab.id
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                    : 'text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {tab.name}
+              <button key={i} type="button" onClick={() => flip(i)} aria-label={shown ? `${item.name}${found ? ', topildi' : ''}` : `${i + 1}-karta, yopiq`} className={`g-card g-rise aspect-square rounded-[14px] ${shown ? 'is-open' : ''}`} style={{ animationDelay: `${0.35 + i * 0.025}s` }}>
+                <span className="g-card-inner">
+                  <span className="g-face bg-[#14235C]" style={{ backgroundImage: tiles('#2443A8', '#14235C'), backgroundSize: '100% 100%' }} />
+                  <span className="g-face is-front" style={{ background: item.bg }}>
+                    <item.icon className={`h-9 w-9 text-[#14235C] sm:h-11 sm:w-11 ${found ? 'g-pop' : ''}`} strokeWidth={1.75} />
+                  </span>
+                </span>
               </button>
             );
           })}
         </div>
+        <button type="button" onClick={start} className="g-link mt-4">Qayta aralashtirish</button>
+      </Body>
+    </>
+  );
+}
 
-        {/* Tanlangan o'yin */}
-        <div className="max-w-2xl mx-auto">
-          {activeTab === 'typing' && <TypingTest />}
-          {activeTab === 'math' && <MathQuiz />}
-          {activeTab === 'memory' && <MemoryGame />}
-          {activeTab === 'reaction' && <ReactionGame />}
-          {activeTab === 'guess' && <NumberGuessingGame />}
-          {activeTab === 'scramble' && <WordScramble />}
-          {activeTab === 'quiz' && <TrueFalseQuiz />}
-          {activeTab === 'clicker' && <ClickCounter />}
-          {activeTab === 'stroop' && <StroopTest />}
-          {activeTab === 'sequence' && <SequenceMemory />}
+// ---------- 4. Reaksiya ----------
+
+function ReactionGame({ save }: PlayProps) {
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'ready' | 'early' | 'done'>('idle');
+  const [result, setResult] = useState({ ms: 0, record: false });
+  const shownAt = useRef(0);
+  const { after, clear } = useTimers();
+
+  const start = () => {
+    clear();
+    setPhase('waiting');
+    after(2000 + Math.random() * 3000, () => setPhase('ready'));
+  };
+  // Vaqt rang ekranga chiqqan kadrdan hisoblanadi
+  useEffect(() => {
+    if (phase !== 'ready') return;
+    shownAt.current = performance.now();
+    const frame = requestAnimationFrame((now) => { shownAt.current = now; });
+    return () => cancelAnimationFrame(frame);
+  }, [phase]);
+
+  const press = () => {
+    if (phase === 'ready') {
+      const ms = Math.max(1, Math.round(performance.now() - shownAt.current));
+      setResult({ ms, record: save(ms) });
+      setPhase('done');
+    } else if (phase === 'waiting') {
+      clear();
+      setPhase('early');
+    } else start();
+  };
+
+  if (phase === 'done') return <Result value={result.ms} unit="millisekund" record={result.record} onAgain={start} />;
+  const look = {
+    idle: ['bg-[#E3EAF6] text-[#101B3F]', 'Boshlash uchun bosing', "Keyin maydon yashil bo'lishini kuting"],
+    waiting: ['bg-[#F4B942] text-[#101B3F]', 'Kuting', "Yashil bo'lishi bilan bosing"],
+    ready: ['bg-[#0B7F55] text-white', 'Bosing!', ''],
+    early: ['bg-[#FBDAD7] text-[#7D1610]', 'Shoshildingiz', "Yashil rangni kutish kerak edi. Qayta urinish uchun bosing"],
+  }[phase];
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => { if (e.button === 0) press(); }}
+      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); press(); } }}
+      className={`g-pad flex w-full flex-1 flex-col items-center justify-center rounded-2xl px-6 ${look[0]}`}
+    >
+      <span aria-live="assertive">
+        <span key={phase} className={`block text-[clamp(2.25rem,6vw,4.5rem)] font-extrabold leading-tight tracking-tight ${phase === 'early' ? 'g-shake' : ''}`}>{look[1]}</span>
+        <span className="mt-2 block text-lg">{look[2]}</span>
+      </span>
+    </button>
+  );
+}
+
+// ---------- 5. Son topish ----------
+
+function GuessGame({ save }: PlayProps) {
+  const [secret, setSecret] = useState(() => random(100) + 1);
+  const [guesses, setGuesses] = useState<number[]>([]);
+  const [value, setValue] = useState('');
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<{ record: boolean } | null>(null);
+  const low = Math.max(1, ...guesses.filter((g) => g < secret).map((g) => g + 1));
+  const high = Math.min(100, ...guesses.filter((g) => g > secret).map((g) => g - 1));
+  const last = guesses[guesses.length - 1];
+
+  const start = () => { setSecret(random(100) + 1); setGuesses([]); setValue(''); setError(''); setDone(null); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const guess = Number(value);
+    if (!value || guess < 1 || guess > 100) { setError('1 dan 100 gacha son yozing.'); return; }
+    const all = [...guesses, guess];
+    setGuesses(all);
+    setValue('');
+    setError('');
+    if (guess === secret) setDone({ record: save(all.length) });
+  };
+
+  if (done) return <Result value={guesses.length} unit="urinish" record={done.record} onAgain={start}>Yashiringan son {secret} edi.</Result>;
+  return (
+    <>
+      <Hud>{guesses.length} ta urinish</Hud>
+      <Body>
+        <p key={guesses.length} className="g-pop text-[clamp(2.25rem,5vw,3.75rem)] font-extrabold leading-tight tracking-tight" aria-live="polite">
+          {last === undefined ? 'Son yashirildi' : last < secret ? `${last} dan katta` : `${last} dan kichik`}
+        </p>
+        <div className="mt-10 w-full max-w-xl" aria-hidden="true">
+          <div className="relative h-5 overflow-hidden rounded-full bg-[#E3EAF6]">
+            <span className="absolute inset-y-0 left-0 w-full origin-left bg-[#17A3A0]" style={{ transform: `translateX(${low - 1}%) scaleX(${(high - low + 1) / 100})`, transition: `transform .8s ${EASE}` }} />
+          </div>
         </div>
-      </div>
+        <p className="mt-3 text-lg text-[#56617F]">Son {low} va {high} oralig'ida</p>
+        <form onSubmit={submit} noValidate className="mt-8 flex gap-3">
+          <input autoFocus inputMode="numeric" autoComplete="off" aria-label="Taxminingiz" aria-invalid={!!error} aria-describedby="guess-error" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 3))} className="g-input w-28" />
+          <button type="submit" className="g-button">Tekshirish</button>
+        </form>
+        <p id="guess-error" role="alert" className="mt-3 min-h-6 font-semibold text-[#B3261E]">{error}</p>
+      </Body>
+    </>
+  );
+}
+
+// ---------- 6. So'z topish ----------
+
+const WORDS = ['DASTURLASH', 'REAKSIYA', 'KOMPYUTER', 'PROTSESSOR', 'MONITOR', 'KLAVIATURA', 'INTERNET', 'TEXNOLOGIYA'];
+const newWord = (previous?: string) => {
+  const word = pickOther(WORDS, previous);
+  let letters = shuffle([...word]);
+  while (letters.join('') === word) letters = shuffle([...word]);
+  return { word, letters };
+};
+
+function WordScramble({ save }: PlayProps) {
+  const [{ word, letters }, setRound] = useState(newWord);
+  const [guess, setGuess] = useState('');
+  const [score, setScore] = useState(0);
+  const [status, setStatus] = useState<'' | 'right' | 'wrong'>('');
+  const { after } = useTimers();
+
+  // Yozilgan harflarga mos plitkalar "ishlatilgan" bo'lib ko'rinadi
+  const remaining = [...guess];
+  const used = letters.map((letter) => {
+    const at = remaining.indexOf(letter);
+    if (at < 0) return false;
+    remaining.splice(at, 1);
+    return true;
+  });
+  const change = (value: string) => { if (status !== 'right') { setGuess(value); setStatus(''); } };
+  const nextWord = () => { setRound(newWord(word)); setGuess(''); setStatus(''); };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!guess || status === 'right') return;
+    if (guess !== word) { setStatus('wrong'); return; }
+    setStatus('right');
+    setScore(score + 10);
+    save(score + 10);
+    after(1100, nextWord);
+  };
+
+  return (
+    <>
+      <Hud>{score} ball</Hud>
+      <Body>
+        <div key={word} className="flex max-w-2xl flex-wrap justify-center gap-2" role="group" aria-label="Aralashgan harflar">
+          {letters.map((letter, i) => (
+            <button key={i} type="button" disabled={used[i] || status === 'right'} onClick={() => change(guess + letter)} className="g-rise h-14 w-12 rounded-xl text-2xl font-extrabold transition-colors duration-300 sm:h-16 sm:w-14" style={{ animationDelay: `${i * 0.04}s`, background: status === 'right' ? '#17A3A0' : used[i] ? '#E3EAF6' : '#14235C', color: status === 'right' ? '#0A1236' : used[i] ? '#6B7591' : '#fff' }}>
+              {letter}
+            </button>
+          ))}
+        </div>
+        <form onSubmit={submit} className="mt-8 flex w-full max-w-lg flex-col gap-3 sm:flex-row">
+          <input autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Topgan so'zingiz" placeholder="So'zni yig'ing" value={guess} onChange={(e) => change(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 14))} className={`g-input min-w-0 shrink-0 placeholder:font-medium placeholder:text-[#6B7591] sm:flex-1 ${status === 'wrong' ? 'g-shake border-[#D6453D]!' : ''}`} />
+          <button type="submit" disabled={!guess || status === 'right'} className="g-button">Tekshirish</button>
+        </form>
+        <p aria-live="polite" className={`mt-4 min-h-7 text-lg font-bold ${status === 'wrong' ? 'text-[#B3261E]' : 'text-[#0B6B68]'}`}>
+          {status === 'right' ? "To'g'ri, 10 ball qo'shildi" : status === 'wrong' ? "Bu so'z emas, yana urinib ko'ring" : ''}
+        </p>
+        <div className="flex gap-6">
+          <button type="button" onClick={() => change(guess.slice(0, -1))} disabled={!guess || status === 'right'} className="g-link disabled:opacity-50">Harfni o'chirish</button>
+          <button type="button" onClick={nextWord} disabled={status === 'right'} className="g-link disabled:opacity-50">Boshqa so'z</button>
+        </div>
+      </Body>
+    </>
+  );
+}
+
+// ---------- 7. Mantiq ----------
+
+const STATEMENTS = [
+  { text: "Dasturlash tillari kompyuterga tushunarli tilda buyruq berish imkonini beradi.", answer: true },
+  { text: 'JavaScript faqat frontend uchun ishlatiladi.', answer: false },
+  { text: 'Python dasturlash tili 1991 yilda yaratilgan.', answer: true },
+  { text: 'HTML dasturlash tili hisoblanadi.', answer: false },
+  { text: 'React.js Facebook tomonidan yaratilgan.', answer: true },
+  { text: "CSS yordamida ma'lumotlar bazasi boshqariladi.", answer: false },
+];
+
+function TrueFalseQuiz({ save }: PlayProps) {
+  const [questions, setQuestions] = useState(() => shuffle(STATEMENTS));
+  const [results, setResults] = useState<boolean[]>([]);
+  const [index, setIndex] = useState(0);
+  const [done, setDone] = useState<{ record: boolean } | null>(null);
+  const { after } = useTimers();
+  const answered = results.length > index;
+  const right = results.filter(Boolean).length;
+
+  const start = () => { setQuestions(shuffle(STATEMENTS)); setResults([]); setIndex(0); setDone(null); };
+  const answer = (value: boolean) => {
+    if (answered) return;
+    const all = [...results, value === questions[index].answer];
+    setResults(all);
+    after(1300, () => {
+      if (all.length < questions.length) setIndex(all.length);
+      else setDone({ record: save(all.filter(Boolean).length * 10) });
+    });
+  };
+
+  if (done) return <Result value={right * 10} unit="ball" record={done.record} onAgain={start}>{questions.length} ta savoldan {right} tasi to'g'ri.</Result>;
+  const { text, answer: truth } = questions[index];
+  return (
+    <>
+      <Hud><Trail total={questions.length} results={results} /></Hud>
+      <Body>
+        <p key={index} className="g-rise flex min-h-[4.2em] max-w-2xl items-center text-[clamp(1.6rem,3.4vw,2.6rem)] font-bold leading-snug tracking-tight" aria-live="polite">{text}</p>
+        <p aria-live="assertive" className={`mt-3 min-h-8 text-xl font-bold ${results[index] ? 'text-[#0B6B68]' : 'text-[#B3261E]'}`}>
+          {answered && (results[index] ? 'Topdingiz' : `Aslida bu ${truth ? "to'g'ri" : "noto'g'ri"}`)}
+        </p>
+        <div className="mt-5 grid w-full max-w-xl grid-cols-2 gap-3">
+          {[true, false].map((value) => (
+            <button key={String(value)} type="button" aria-disabled={answered} onClick={() => answer(value)} className="g-pad h-20 rounded-2xl text-xl font-extrabold" style={{ background: answered && value === truth ? '#17A3A0' : '#E3EAF6', color: answered && value === truth ? '#0A1236' : '#101B3F' }}>
+              {value ? "To'g'ri" : "Noto'g'ri"}
+            </button>
+          ))}
+        </div>
+      </Body>
+    </>
+  );
+}
+
+// ---------- 8. Klik tezligi ----------
+
+function ClickCounter({ save }: PlayProps) {
+  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
+  const [clicks, setClicks] = useState(0);
+  const [sparks, setSparks] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [record, setRecord] = useState(false);
+  const left = useCountdown(10, phase === 'play', () => { setRecord(save(clicks)); setPhase('done'); });
+
+  const start = () => { setClicks(0); setSparks([]); setPhase('play'); };
+  const hit = (x: number, y: number) => {
+    setClicks((n) => n + 1);
+    setSparks((list) => [...list.slice(-9), { id: (list[list.length - 1]?.id ?? 0) + 1, x, y }]);
+  };
+
+  if (phase === 'intro') return <Intro icon={MousePointerClick} onStart={start}>Boshlagach, katta maydonni 10 soniya davomida tez-tez bosing.</Intro>;
+  if (phase === 'done') return <Result value={clicks} unit="marta" record={record} onAgain={start}>Soniyasiga o'rtacha {(clicks / 10).toFixed(1).replace('.', ',')} marta bosdingiz.</Result>;
+  return (
+    <>
+      <Hud time={{ left, total: 10, running: true }} />
+      <button
+        type="button"
+        aria-label={`Bosing. Hozircha ${clicks} marta`}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          hit(e.clientX - box.left, e.clientY - box.top);
+        }}
+        onKeyDown={(e) => {
+          if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
+          e.preventDefault();
+          hit(e.currentTarget.clientWidth / 2, e.currentTarget.clientHeight / 2);
+        }}
+        className="g-pad relative mt-4 flex min-h-[300px] w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#2443A8] text-white"
+      >
+        {sparks.map((s) => <span key={s.id} aria-hidden="true" className="g-spark g-big-star absolute h-16 w-16" style={{ left: s.x, top: s.y }} />)}
+        <span className="relative text-[clamp(6rem,15vw,11rem)] font-extrabold leading-none tracking-tighter tabular-nums">{clicks}</span>
+        <span className="relative text-xl font-semibold">Bosing!</span>
+      </button>
+    </>
+  );
+}
+
+// ---------- 9. Rang va so'z ----------
+
+const INKS = [
+  { name: 'Qizil', hex: '#D92D20' },
+  { name: "Ko'k", hex: '#2159E8' },
+  { name: 'Yashil', hex: '#138A3E' },
+  { name: 'Sariq', hex: '#D9A400' },
+  { name: 'Binafsha', hex: '#8A2BE2' },
+];
+const newInk = (previous?: { word: string }) => {
+  const word = pickOther(INKS, INKS.find((i) => i.name === previous?.word));
+  const ink = Math.random() < 0.15 ? word : pickOther(INKS, word);
+  return { word: word.name, ink, options: shuffle(INKS) };
+};
+
+function StroopTest({ save }: PlayProps) {
+  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
+  const [round, setRound] = useState(() => newInk());
+  const [turn, setTurn] = useState(0);
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [wrong, setWrong] = useState(false);
+  const [record, setRecord] = useState(false);
+
+  const finish = () => { setRecord(save(score)); setPhase('done'); };
+  const left = useCountdown(45, phase === 'play', finish);
+  const start = () => { setRound(newInk()); setTurn(0); setScore(0); setLives(3); setWrong(false); setPhase('play'); };
+  const answer = (name: string) => {
+    const correct = name === round.ink.name;
+    setWrong(!correct);
+    if (correct) setScore(score + 10);
+    else {
+      setLives(lives - 1);
+      if (lives === 1) { finish(); return; }
+    }
+    setTurn(turn + 1);
+    setRound(newInk(round));
+  };
+
+  if (phase === 'intro') return <Intro icon={Palette} onStart={start}>So'z nimani anglatishiga emas, harflar qaysi rangda yozilganiga qarang.</Intro>;
+  if (phase === 'done') return <Result value={score} unit="ball" record={record} onAgain={start}>{lives > 0 ? 'Vaqt tugadi.' : 'Jonlar tugadi.'} {score / 10} ta rangni to'g'ri topdingiz.</Result>;
+  return (
+    <>
+      <Hud time={{ left, total: 45, running: true }}>
+        <span className="flex items-center gap-5">
+          <span className="flex gap-1" role="img" aria-label={`${lives} ta jon qoldi`}>
+            {[1, 2, 3].map((n) => <Heart key={n} className={`h-6 w-6 ${n <= lives ? 'fill-[#D6453D] text-[#D6453D]' : 'text-[#8C99B8]'}`} />)}
+          </span>
+          {score} ball
+        </span>
+      </Hud>
+      <Body>
+        <div key={turn} className={wrong ? 'g-shake' : 'g-pop'}>
+          <p className="text-[clamp(3.5rem,10vw,8rem)] font-extrabold leading-none tracking-tight" style={{ color: round.ink.hex }}>{round.word}</p>
+        </div>
+        <div className="mt-10 flex w-full max-w-2xl flex-wrap justify-center gap-3">
+          {round.options.map((o) => (
+            <button key={o.name} type="button" onClick={() => answer(o.name)} className="g-pad h-16 min-w-[30%] flex-1 rounded-2xl bg-[#E3EAF6] px-3 text-lg font-bold hover:bg-[#CBD6EA]">{o.name}</button>
+          ))}
+        </div>
+      </Body>
+    </>
+  );
+}
+
+// ---------- 10. Ketma-ketlik ----------
+
+const PADS = [
+  { name: 'Qizil', dim: '#8E2F33', lit: '#FF6B5E', corner: '50% 14px 14px 14px' },
+  { name: 'Zafar', dim: '#8F6A1D', lit: '#FFD15C', corner: '14px 50% 14px 14px' },
+  { name: 'Feruza', dim: '#0F6361', lit: '#43E6E0', corner: '14px 14px 14px 50%' },
+  { name: "Ko'k", dim: '#2443A8', lit: '#8FB0FF', corner: '14px 14px 50% 14px' },
+];
+
+function SequenceMemory({ save }: PlayProps) {
+  const [phase, setPhase] = useState<'intro' | 'showing' | 'input' | 'done'>('intro');
+  const [sequence, setSequence] = useState<number[]>([]);
+  const [step, setStep] = useState(0);
+  const [lit, setLit] = useState<number | null>(null);
+  const [record, setRecord] = useState(false);
+  const { after, clear } = useTimers();
+
+  const show = (list: number[]) => {
+    clear();
+    setSequence(list);
+    setStep(0);
+    setLit(null);
+    setPhase('showing');
+    list.forEach((pad, i) => {
+      after(800 + i * 700, () => setLit(pad));
+      after(1200 + i * 700, () => setLit(null));
+    });
+    after(1200 + (list.length - 1) * 700, () => setPhase('input'));
+  };
+  const start = () => show([random(4)]);
+  const press = (pad: number) => {
+    if (phase !== 'input') return;
+    if (pad !== sequence[step]) {
+      setRecord(save(sequence.length - 1));
+      setPhase('done');
+      return;
+    }
+    clear();
+    setLit(pad);
+    if (step + 1 < sequence.length) {
+      setStep(step + 1);
+      after(220, () => setLit(null));
+    } else {
+      setPhase('showing');
+      after(350, () => show([...sequence, random(4)]));
+    }
+  };
+
+  if (phase === 'intro') return <Intro icon={ListOrdered} onStart={start}>Har safar ketma-ketlikka yana bitta rang qo'shiladi.</Intro>;
+  if (phase === 'done') return <Result value={sequence.length - 1} unit="daraja" record={record} onAgain={start}>{sequence.length > 1 ? `${sequence.length - 1} ta rangli ketma-ketlikni esladingiz.` : 'Birinchi rangni diqqat bilan kuzating.'}</Result>;
+  return (
+    <>
+      <Hud>{sequence.length}-daraja</Hud>
+      <Body>
+        <p aria-live="polite" className="mb-6 text-2xl font-bold">{phase === 'showing' ? 'Kuzating' : 'Endi siz takrorlang'}</p>
+        <div className="grid aspect-square w-full max-w-[340px] grid-cols-2 gap-3">
+          {PADS.map((pad, i) => (
+            <button key={pad.name} type="button" aria-label={pad.name} aria-disabled={phase !== 'input'} onClick={() => press(i)} className="g-pad" style={{ borderRadius: pad.corner, background: lit === i ? pad.lit : pad.dim, transform: lit === i ? 'scale(1.05)' : undefined }} />
+          ))}
+        </div>
+      </Body>
+    </>
+  );
+}
+
+// ---------- Sahifa ----------
+
+interface Game {
+  id: string;
+  name: string;
+  icon: LucideIcon;
+  rule: string;
+  storageKey: string;
+  unit: string;
+  /** Kichik natija yaxshiroq (vaqt, urinishlar) */
+  lower?: boolean;
+  Play: (props: PlayProps) => ReactNode;
+}
+
+const GAMES: Game[] = [
+  { id: 'typing', name: 'Tez yozish', icon: Keyboard, rule: 'Berilgan matnni 30 soniyada tez va xatosiz yozing.', storageKey: 'bestWpm', unit: "so'z/daqiqa", Play: TypingTest },
+  { id: 'math', name: 'Matematika', icon: Calculator, rule: "10 ta misol, har biriga 15 soniya. To'g'ri javob 10 ball.", storageKey: 'bestMathScore', unit: 'ball', Play: MathQuiz },
+  { id: 'memory', name: 'Xotira', icon: LayoutGrid, rule: "Bir xil rasmli kartalarni juft qilib toping. Harakat qancha kam bo'lsa, shuncha yaxshi.", storageKey: 'bestMemoryMoves', unit: 'harakat', lower: true, Play: MemoryGame },
+  { id: 'reaction', name: 'Reaksiya', icon: Zap, rule: "Maydon yashil bo'lgan zahoti bosing.", storageKey: 'bestReactionTime', unit: 'ms', lower: true, Play: ReactionGame },
+  { id: 'guess', name: 'Son topish', icon: Target, rule: '1 dan 100 gacha yashiringan sonni eng kam urinishda toping.', storageKey: 'bestGuessAttempts', unit: 'urinish', lower: true, Play: GuessGame },
+  { id: 'scramble', name: "So'z topish", icon: Shuffle, rule: "Aralashib ketgan harflardan so'z yig'ing. Harflarni bosing yoki klaviaturada yozing.", storageKey: 'bestScrambleScore', unit: 'ball', Play: WordScramble },
+  { id: 'quiz', name: 'Mantiq', icon: Brain, rule: "Gapni o'qing va u to'g'ri yoki noto'g'ri ekanini ayting.", storageKey: 'bestQuizScore', unit: 'ball', Play: TrueFalseQuiz },
+  { id: 'clicker', name: 'Klik tezligi', icon: MousePointerClick, rule: '10 soniyada necha marta bosa olasiz?', storageKey: 'bestClickCount', unit: 'marta', Play: ClickCounter },
+  { id: 'stroop', name: "Rang va so'z", icon: Palette, rule: "Harflarning rangini tanlang. 45 soniya va 3 ta jon bor.", storageKey: 'bestStroopScore', unit: 'ball', Play: StroopTest },
+  { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered, rule: 'Ranglar yonish tartibini eslab qoling va takrorlang.', storageKey: 'bestSequenceLevel', unit: 'daraja', Play: SequenceMemory },
+];
+
+const readRecords = () => {
+  const records: Record<string, number> = {};
+  try {
+    GAMES.forEach((g) => { records[g.id] = Number(localStorage.getItem(g.storageKey)) || 0; });
+  } catch { /* brauzer xotirasi yopiq bo'lsa, rekordlarsiz ishlayveradi */ }
+  return records;
+};
+
+export function Games() {
+  const [activeId, setActiveId] = useState('typing');
+  const [records, setRecords] = useState(readRecords);
+  const game = GAMES.find((g) => g.id === activeId)!;
+  const best = records[game.id] ?? 0;
+
+  const save: Save = (score) => {
+    const isRecord = score > 0 && (!best || (game.lower ? score < best : score > best));
+    if (isRecord) {
+      setRecords((all) => ({ ...all, [game.id]: score }));
+      try { localStorage.setItem(game.storageKey, String(score)); } catch { /* saqlab bo'lmadi, shu sahifada ko'rinadi */ }
+    }
+    return isRecord;
+  };
+
+  const leaf: CSSProperties = { backgroundColor: '#14235C', backgroundImage: tiles('#2443A8', '#14235C') };
+
+  return (
+    <div className="premium">
+      <style>{gameStyles}</style>
+      <Header />
+      <main className="min-h-[calc(100vh-4rem)] overflow-clip bg-[#101B4D] text-white">
+        <div className="mx-auto max-w-[1360px] px-5 pb-16 pt-10 sm:px-10 lg:pt-12">
+          <div className="flex flex-col gap-x-16 gap-y-3 lg:flex-row lg:items-end lg:justify-between">
+            <h1 className="g-rise text-[clamp(2.75rem,6vw,5.5rem)] font-extrabold leading-none tracking-[-0.04em]">Aqliy o'yinlar</h1>
+            <p className="g-rise max-w-sm text-lg text-[#C9D5F2]" style={{ animationDelay: '.1s' }}>Darslar orasida miyangizni mashq qildiring. Rekordlaringiz shu brauzerda saqlanadi.</p>
+          </div>
+
+          <div role="group" aria-label="O'yin tanlash" className="mt-9 grid grid-cols-5 gap-x-1 gap-y-4 lg:grid-cols-10">
+            {GAMES.map((g, i) => {
+              const active = g.id === activeId;
+              return (
+                <button key={g.id} type="button" aria-pressed={active} onClick={() => setActiveId(g.id)} className="g-pick flex flex-col items-center rounded-xl pb-1 pt-1.5">
+                  <span className="g-star-in relative flex h-[60px] w-[60px] items-center justify-center sm:h-20 sm:w-20 lg:h-[92px] lg:w-[92px]" style={{ animationDelay: `${0.15 + i * 0.05}s` }}>
+                    <span className="g-star absolute inset-0" />
+                    <g.icon aria-hidden="true" className={`relative h-6 w-6 transition-colors duration-300 sm:h-8 sm:w-8 ${active ? 'text-[#101B3F]' : 'text-white'}`} strokeWidth={1.9} />
+                  </span>
+                  <span className={`mt-2.5 text-xs font-semibold leading-tight transition-colors duration-300 sm:text-sm xl:text-[15px] ${active ? 'text-[#F4B942]' : 'text-[#D5DFF7]'}`}>{g.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <section aria-label={game.name} className="mt-8 grid overflow-clip rounded-3xl lg:grid-cols-[320px_1fr]">
+            <div className="flex flex-col justify-between gap-5 bg-[#2443A8] p-6 sm:p-9">
+              <div key={game.id} className="g-rise">
+                <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{game.name}</h2>
+                <p className="mt-3 text-lg leading-relaxed text-[#E3EAF6]">{game.rule}</p>
+              </div>
+              <p className="flex items-baseline gap-2 lg:block">
+                <span className="text-[#E3EAF6] lg:block">Rekordingiz</span>
+                {best > 0
+                  ? <span key={`${game.id}-${best}`} className="g-pop inline-block font-semibold text-[#F4B942]"><span className="text-3xl font-extrabold tabular-nums lg:text-5xl">{best}</span> {game.unit}</span>
+                  : <span className="text-xl font-bold">hali yo'q</span>}
+              </p>
+            </div>
+            <div key={game.id} className="relative flex min-h-[420px] min-w-0 flex-col items-center overflow-clip lg:min-h-[500px] bg-white p-5 text-[#101B3F] sm:p-9">
+              <game.Play save={save} />
+              <span aria-hidden="true" className="g-leaf is-left left-0" style={{ ...leaf, backgroundPosition: 'right center' }} />
+              <span aria-hidden="true" className="g-leaf is-right right-0" style={{ ...leaf, backgroundPosition: 'left center' }} />
+            </div>
+          </section>
+        </div>
+      </main>
     </div>
   );
 }

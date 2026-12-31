@@ -1,788 +1,347 @@
-import { useState, useEffect } from 'react';
+import { CSSProperties, RefObject, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { Phone } from 'lucide-react';
 import { Header } from '../components/Header';
-import { mockCourses } from '../data/mockData';
-import { Card, CardContent } from '../components/ui/card';
-import { Label } from '../components/ui/label';
-import { Slider } from '../components/ui/slider';
-import { Button } from '../components/ui/button';
-import {
-  Search, Filter, X, BookOpen, Code, FileSpreadsheet,
-  Languages, Grid, List, Clock, Star, Users, Youtube,
-  ChevronDown, SlidersHorizontal, AlertCircle, PlayCircle,
-  GraduationCap, Target, CheckCircle2, ArrowRight, ExternalLink
-} from 'lucide-react';
+import '../styles/premium.css';
 
-export function Courses() {
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [levelFilter, setLevelFilter] = useState<string>('all');
-  const [maxPrice, setMaxPrice] = useState<number>(300000);
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
-  const [mounted, setMounted] = useState(false);
-  const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
-  const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+export const PHONE = '+998 95 057 10 17';
+
+// Logotiplar: Simple Icons (CC0)
+const LOGOS = {
+  react: 'M14.23 12.004a2.236 2.236 0 0 1-2.235 2.236 2.236 2.236 0 0 1-2.236-2.236 2.236 2.236 0 0 1 2.235-2.236 2.236 2.236 0 0 1 2.236 2.236zm2.648-10.69c-1.346 0-3.107.96-4.888 2.622-1.78-1.653-3.542-2.602-4.887-2.602-.41 0-.783.093-1.106.278-1.375.793-1.683 3.264-.973 6.365C1.98 8.917 0 10.42 0 12.004c0 1.59 1.99 3.097 5.043 4.03-.704 3.113-.39 5.588.988 6.38.32.187.69.275 1.102.275 1.345 0 3.107-.96 4.888-2.624 1.78 1.654 3.542 2.603 4.887 2.603.41 0 .783-.09 1.106-.275 1.374-.792 1.683-3.263.973-6.365C22.02 15.096 24 13.59 24 12.004c0-1.59-1.99-3.097-5.043-4.032.704-3.11.39-5.587-.988-6.38-.318-.184-.688-.277-1.092-.278zm-.005 1.09v.006c.225 0 .406.044.558.127.666.382.955 1.835.73 3.704-.054.46-.142.945-.25 1.44-.96-.236-2.006-.417-3.107-.534-.66-.905-1.345-1.727-2.035-2.447 1.592-1.48 3.087-2.292 4.105-2.295zm-9.77.02c1.012 0 2.514.808 4.11 2.28-.686.72-1.37 1.537-2.02 2.442-1.107.117-2.154.298-3.113.538-.112-.49-.195-.964-.254-1.42-.23-1.868.054-3.32.714-3.707.19-.09.4-.127.563-.132zm4.882 3.05c.455.468.91.992 1.36 1.564-.44-.02-.89-.034-1.345-.034-.46 0-.915.01-1.36.034.44-.572.895-1.096 1.345-1.565zM12 8.1c.74 0 1.477.034 2.202.093.406.582.802 1.203 1.183 1.86.372.64.71 1.29 1.018 1.946-.308.655-.646 1.31-1.013 1.95-.38.66-.773 1.288-1.18 1.87-.728.063-1.466.098-2.21.098-.74 0-1.477-.035-2.202-.093-.406-.582-.802-1.204-1.183-1.86-.372-.64-.71-1.29-1.018-1.946.303-.657.646-1.313 1.013-1.954.38-.66.773-1.286 1.18-1.868.728-.064 1.466-.098 2.21-.098zm-3.635.254c-.24.377-.48.763-.704 1.16-.225.39-.435.782-.635 1.174-.265-.656-.49-1.31-.676-1.947.64-.15 1.315-.283 2.015-.386zm7.26 0c.695.103 1.365.23 2.006.387-.18.632-.405 1.282-.66 1.933-.2-.39-.41-.783-.64-1.174-.225-.392-.465-.774-.705-1.146zm3.063.675c.484.15.944.317 1.375.498 1.732.74 2.852 1.708 2.852 2.476-.005.768-1.125 1.74-2.857 2.475-.42.18-.88.342-1.355.493-.28-.958-.646-1.956-1.1-2.98.45-1.017.81-2.01 1.085-2.964zm-13.395.004c.278.96.645 1.957 1.1 2.98-.45 1.017-.812 2.01-1.086 2.964-.484-.15-.944-.318-1.37-.5-1.732-.737-2.852-1.706-2.852-2.474 0-.768 1.12-1.742 2.852-2.476.42-.18.88-.342 1.356-.494zm11.678 4.28c.265.657.49 1.312.676 1.948-.64.157-1.316.29-2.016.39.24-.375.48-.762.705-1.158.225-.39.435-.788.636-1.18zm-9.945.02c.2.392.41.783.64 1.175.23.39.465.772.705 1.143-.695-.102-1.365-.23-2.006-.386.18-.63.406-1.282.66-1.933zM17.92 16.32c.112.493.2.968.254 1.423.23 1.868-.054 3.32-.714 3.708-.147.09-.338.128-.563.128-1.012 0-2.514-.807-4.11-2.28.686-.72 1.37-1.536 2.02-2.44 1.107-.118 2.154-.3 3.113-.54zm-11.83.01c.96.234 2.006.415 3.107.532.66.905 1.345 1.727 2.035 2.446-1.595 1.483-3.092 2.295-4.11 2.295-.22-.005-.406-.05-.553-.132-.666-.38-.955-1.834-.73-3.703.054-.46.142-.944.25-1.438zm4.56.64c.44.02.89.034 1.345.034.46 0 .915-.01 1.36-.034-.44.572-.895 1.095-1.345 1.565-.455-.47-.91-.993-1.36-1.565z',
+  django: 'M11.146 0h3.924v18.166c-2.013.382-3.491.535-5.096.535-4.791 0-7.288-2.166-7.288-6.32 0-4.002 2.65-6.6 6.753-6.6.637 0 1.121.05 1.707.203zm0 9.143a3.894 3.894 0 00-1.325-.204c-1.988 0-3.134 1.223-3.134 3.365 0 2.09 1.096 3.236 3.109 3.236.433 0 .79-.025 1.35-.102V9.142zM21.314 6.06v9.098c0 3.134-.229 4.638-.917 5.937-.637 1.249-1.478 2.039-3.211 2.905l-3.644-1.733c1.733-.815 2.574-1.53 3.109-2.625.561-1.121.739-2.421.739-5.835V6.059h3.924zM17.39.021h3.924v4.026H17.39z',
+  flutter: 'M14.314 0L2.3 12 6 15.7 21.684.013h-7.357zm.014 11.072L7.857 17.53l6.47 6.47H21.7l-6.46-6.468 6.46-6.46h-7.37z',
+  python: 'M14.25.18l.9.2.73.26.59.3.45.32.34.34.25.34.16.33.1.3.04.26.02.2-.01.13V8.5l-.05.63-.13.55-.21.46-.26.38-.3.31-.33.25-.35.19-.35.14-.33.1-.3.07-.26.04-.21.02H8.77l-.69.05-.59.14-.5.22-.41.27-.33.32-.27.35-.2.36-.15.37-.1.35-.07.32-.04.27-.02.21v3.06H3.17l-.21-.03-.28-.07-.32-.12-.35-.18-.36-.26-.36-.36-.35-.46-.32-.59-.28-.73-.21-.88-.14-1.05-.05-1.23.06-1.22.16-1.04.24-.87.32-.71.36-.57.4-.44.42-.33.42-.24.4-.16.36-.1.32-.05.24-.01h.16l.06.01h8.16v-.83H6.18l-.01-2.75-.02-.37.05-.34.11-.31.17-.28.25-.26.31-.23.38-.2.44-.18.51-.15.58-.12.64-.1.71-.06.77-.04.84-.02 1.27.05zm-6.3 1.98l-.23.33-.08.41.08.41.23.34.33.22.41.09.41-.09.33-.22.23-.34.08-.41-.08-.41-.23-.33-.33-.22-.41-.09-.41.09zm13.09 3.95l.28.06.32.12.35.18.36.27.36.35.35.47.32.59.28.73.21.88.14 1.04.05 1.23-.06 1.23-.16 1.04-.24.86-.32.71-.36.57-.4.45-.42.33-.42.24-.4.16-.36.09-.32.05-.24.02-.16-.01h-8.22v.82h5.84l.01 2.76.02.36-.05.34-.11.31-.17.29-.25.25-.31.24-.38.2-.44.17-.51.15-.58.13-.64.09-.71.07-.77.04-.84.01-1.27-.04-1.07-.14-.9-.2-.73-.25-.59-.3-.45-.33-.34-.34-.25-.34-.16-.33-.1-.3-.04-.25-.02-.2.01-.13v-5.34l.05-.64.13-.54.21-.46.26-.38.3-.32.33-.24.35-.2.35-.14.33-.1.3-.06.26-.04.21-.02.13-.01h5.84l.69-.05.59-.14.5-.21.41-.28.33-.32.27-.35.2-.36.15-.36.1-.35.07-.32.04-.28.02-.21V6.07h2.09l.14.01zm-6.47 14.25l-.23.33-.08.41.08.41.23.33.33.23.41.08.41-.08.33-.23.23-.33.08-.41-.08-.41-.23-.33-.33-.23-.41-.08-.41.08z',
+  javascript: 'M0 0h24v24H0V0zm22.034 18.276c-.175-1.095-.888-2.015-3.003-2.873-.736-.345-1.554-.585-1.797-1.14-.091-.33-.105-.51-.046-.705.15-.646.915-.84 1.515-.66.39.12.75.42.976.9 1.034-.676 1.034-.676 1.755-1.125-.27-.42-.404-.601-.586-.78-.63-.705-1.469-1.065-2.834-1.034l-.705.089c-.676.165-1.32.525-1.71 1.005-1.14 1.291-.811 3.541.569 4.471 1.365 1.02 3.361 1.244 3.616 2.205.24 1.17-.87 1.545-1.966 1.41-.811-.18-1.26-.586-1.755-1.336l-1.83 1.051c.21.48.45.689.81 1.109 1.74 1.756 6.09 1.666 6.871-1.004.029-.09.24-.705.074-1.65l.046.067zm-8.983-7.245h-2.248c0 1.938-.009 3.864-.009 5.805 0 1.232.063 2.363-.138 2.711-.33.689-1.18.601-1.566.48-.396-.196-.597-.466-.83-.855-.063-.105-.11-.196-.127-.196l-1.825 1.125c.305.63.75 1.172 1.324 1.517.855.51 2.004.675 3.207.405.783-.226 1.458-.691 1.811-1.411.51-.93.402-2.07.397-3.346.012-2.054 0-4.109 0-6.179l.004-.056z',
+  typescript: 'M1.125 0C.502 0 0 .502 0 1.125v21.75C0 23.498.502 24 1.125 24h21.75c.623 0 1.125-.502 1.125-1.125V1.125C24 .502 23.498 0 22.875 0zm17.363 9.75c.612 0 1.154.037 1.627.111a6.38 6.38 0 0 1 1.306.34v2.458a3.95 3.95 0 0 0-.643-.361 5.093 5.093 0 0 0-.717-.26 5.453 5.453 0 0 0-1.426-.2c-.3 0-.573.028-.819.086a2.1 2.1 0 0 0-.623.242c-.17.104-.3.229-.393.374a.888.888 0 0 0-.14.49c0 .196.053.373.156.529.104.156.252.304.443.444s.423.276.696.41c.273.135.582.274.926.416.47.197.892.407 1.266.628.374.222.695.473.963.753.268.279.472.598.614.957.142.359.214.776.214 1.253 0 .657-.125 1.21-.373 1.656a3.033 3.033 0 0 1-1.012 1.085 4.38 4.38 0 0 1-1.487.596c-.566.12-1.163.18-1.79.18a9.916 9.916 0 0 1-1.84-.164 5.544 5.544 0 0 1-1.512-.493v-2.63a5.033 5.033 0 0 0 3.237 1.2c.333 0 .624-.03.872-.09.249-.06.456-.144.623-.25.166-.108.29-.234.373-.38a1.023 1.023 0 0 0-.074-1.089 2.12 2.12 0 0 0-.537-.5 5.597 5.597 0 0 0-.807-.444 27.72 27.72 0 0 0-1.007-.436c-.918-.383-1.602-.852-2.053-1.405-.45-.553-.676-1.222-.676-2.005 0-.614.123-1.141.369-1.582.246-.441.58-.804 1.004-1.089a4.494 4.494 0 0 1 1.47-.629 7.536 7.536 0 0 1 1.77-.201zm-15.113.188h9.563v2.166H9.506v9.646H6.789v-9.646H3.375z',
+  nodejs: 'M11.998,24c-0.321,0-0.641-0.084-0.922-0.247l-2.936-1.737c-0.438-0.245-0.224-0.332-0.08-0.383 c0.585-0.203,0.703-0.25,1.328-0.604c0.065-0.037,0.151-0.023,0.218,0.017l2.256,1.339c0.082,0.045,0.197,0.045,0.272,0l8.795-5.076 c0.082-0.047,0.134-0.141,0.134-0.238V6.921c0-0.099-0.053-0.192-0.137-0.242l-8.791-5.072c-0.081-0.047-0.189-0.047-0.271,0 L3.075,6.68C2.99,6.729,2.936,6.825,2.936,6.921v10.15c0,0.097,0.054,0.189,0.139,0.235l2.409,1.392 c1.307,0.654,2.108-0.116,2.108-0.89V7.787c0-0.142,0.114-0.253,0.256-0.253h1.115c0.139,0,0.255,0.112,0.255,0.253v10.021 c0,1.745-0.95,2.745-2.604,2.745c-0.508,0-0.909,0-2.026-0.551L2.28,18.675c-0.57-0.329-0.922-0.945-0.922-1.604V6.921 c0-0.659,0.353-1.275,0.922-1.603l8.795-5.082c0.557-0.315,1.296-0.315,1.848,0l8.794,5.082c0.57,0.329,0.924,0.944,0.924,1.603 v10.15c0,0.659-0.354,1.273-0.924,1.604l-8.794,5.078C12.643,23.916,12.324,24,11.998,24z M19.099,13.993 c0-1.9-1.284-2.406-3.987-2.763c-2.731-0.361-3.009-0.548-3.009-1.187c0-0.528,0.235-1.233,2.258-1.233 c1.807,0,2.473,0.389,2.747,1.607c0.024,0.115,0.129,0.199,0.247,0.199h1.141c0.071,0,0.138-0.031,0.186-0.081 c0.048-0.054,0.074-0.123,0.067-0.196c-0.177-2.098-1.571-3.076-4.388-3.076c-2.508,0-4.004,1.058-4.004,2.833 c0,1.925,1.488,2.457,3.895,2.695c2.88,0.282,3.103,0.703,3.103,1.269c0,0.983-0.789,1.402-2.642,1.402 c-2.327,0-2.839-0.584-3.011-1.742c-0.02-0.124-0.126-0.215-0.253-0.215h-1.137c-0.141,0-0.254,0.112-0.254,0.253 c0,1.482,0.806,3.248,4.655,3.248C17.501,17.007,19.099,15.91,19.099,13.993z',
+  html: 'M1.5 0h21l-1.91 21.563L11.977 24l-8.564-2.438L1.5 0zm7.031 9.75l-.232-2.718 10.059.003.23-2.622L5.412 4.41l.698 8.01h9.126l-.326 3.426-2.91.804-2.955-.81-.188-2.11H6.248l.33 4.171L12 19.351l5.379-1.443.744-8.157H8.531z',
+  postgresql: 'M23.5594 14.7228a.5269.5269 0 0 0-.0563-.1191c-.139-.2632-.4768-.3418-1.0074-.2321-1.6533.3411-2.2935.1312-2.5256-.0191 1.342-2.0482 2.445-4.522 3.0411-6.8297.2714-1.0507.7982-3.5237.1222-4.7316a1.5641 1.5641 0 0 0-.1509-.235C21.6931.9086 19.8007.0248 17.5099.0005c-1.4947-.0158-2.7705.3461-3.1161.4794a9.449 9.449 0 0 0-.5159-.0816 8.044 8.044 0 0 0-1.3114-.1278c-1.1822-.0184-2.2038.2642-3.0498.8406-.8573-.3211-4.7888-1.645-7.2219.0788C.9359 2.1526.3086 3.8733.4302 6.3043c.0409.818.5069 3.334 1.2423 5.7436.4598 1.5065.9387 2.7019 1.4334 3.582.553.9942 1.1259 1.5933 1.7143 1.7895.4474.1491 1.1327.1441 1.8581-.7279.8012-.9635 1.5903-1.8258 1.9446-2.2069.4351.2355.9064.3625 1.39.3772a.0569.0569 0 0 0 .0004.0041 11.0312 11.0312 0 0 0-.2472.3054c-.3389.4302-.4094.5197-1.5002.7443-.3102.064-1.1344.2339-1.1464.8115-.0025.1224.0329.2309.0919.3268.2269.4231.9216.6097 1.015.6331 1.3345.3335 2.5044.092 3.3714-.6787-.017 2.231.0775 4.4174.3454 5.0874.2212.5529.7618 1.9045 2.4692 1.9043.2505 0 .5263-.0291.8296-.0941 1.7819-.3821 2.5557-1.1696 2.855-2.9059.1503-.8707.4016-2.8753.5388-4.1012.0169-.0703.0357-.1207.057-.1362.0007-.0005.0697-.0471.4272.0307a.3673.3673 0 0 0 .0443.0068l.2539.0223.0149.001c.8468.0384 1.9114-.1426 2.5312-.4308.6438-.2988 1.8057-1.0323 1.5951-1.6698zM2.371 11.8765c-.7435-2.4358-1.1779-4.8851-1.2123-5.5719-.1086-2.1714.4171-3.6829 1.5623-4.4927 1.8367-1.2986 4.8398-.5408 6.108-.13-.0032.0032-.0066.0061-.0098.0094-2.0238 2.044-1.9758 5.536-1.9708 5.7495-.0002.0823.0066.1989.0162.3593.0348.5873.0996 1.6804-.0735 2.9184-.1609 1.1504.1937 2.2764.9728 3.0892.0806.0841.1648.1631.2518.2374-.3468.3714-1.1004 1.1926-1.9025 2.1576-.5677.6825-.9597.5517-1.0886.5087-.3919-.1307-.813-.5871-1.2381-1.3223-.4796-.839-.9635-2.0317-1.4155-3.5126zm6.0072 5.0871c-.1711-.0428-.3271-.1132-.4322-.1772.0889-.0394.2374-.0902.4833-.1409 1.2833-.2641 1.4815-.4506 1.9143-1.0002.0992-.126.2116-.2687.3673-.4426a.3549.3549 0 0 0 .0737-.1298c.1708-.1513.2724-.1099.4369-.0417.156.0646.3078.26.3695.4752.0291.1016.0619.2945-.0452.4444-.9043 1.2658-2.2216 1.2494-3.1676 1.0128zm2.094-3.988-.0525.141c-.133.3566-.2567.6881-.3334 1.003-.6674-.0021-1.3168-.2872-1.8105-.8024-.6279-.6551-.9131-1.5664-.7825-2.5004.1828-1.3079.1153-2.4468.079-3.0586-.005-.0857-.0095-.1607-.0122-.2199.2957-.2621 1.6659-.9962 2.6429-.7724.4459.1022.7176.4057.8305.928.5846 2.7038.0774 3.8307-.3302 4.7363-.084.1866-.1633.3629-.2311.5454zm7.3637 4.5725c-.0169.1768-.0358.376-.0618.5959l-.146.4383a.3547.3547 0 0 0-.0182.1077c-.0059.4747-.054.6489-.115.8693-.0634.2292-.1353.4891-.1794 1.0575-.11 1.4143-.8782 2.2267-2.4172 2.5565-1.5155.3251-1.7843-.4968-2.0212-1.2217a6.5824 6.5824 0 0 0-.0769-.2266c-.2154-.5858-.1911-1.4119-.1574-2.5551.0165-.5612-.0249-1.9013-.3302-2.6462.0044-.2932.0106-.5909.019-.8918a.3529.3529 0 0 0-.0153-.1126 1.4927 1.4927 0 0 0-.0439-.208c-.1226-.4283-.4213-.7866-.7797-.9351-.1424-.059-.4038-.1672-.7178-.0869.067-.276.1831-.5875.309-.9249l.0529-.142c.0595-.16.134-.3257.213-.5012.4265-.9476 1.0106-2.2453.3766-5.1772-.2374-1.0981-1.0304-1.6343-2.2324-1.5098-.7207.0746-1.3799.3654-1.7088.5321a5.6716 5.6716 0 0 0-.1958.1041c.0918-1.1064.4386-3.1741 1.7357-4.4823a4.0306 4.0306 0 0 1 .3033-.276.3532.3532 0 0 0 .1447-.0644c.7524-.5706 1.6945-.8506 2.802-.8325.4091.0067.8017.0339 1.1742.081 1.939.3544 3.2439 1.4468 4.0359 2.3827.8143.9623 1.2552 1.9315 1.4312 2.4543-1.3232-.1346-2.2234.1268-2.6797.779-.9926 1.4189.543 4.1729 1.2811 5.4964.1353.2426.2522.4522.2889.5413.2403.5825.5515.9713.7787 1.2552.0696.087.1372.1714.1885.245-.4008.1155-1.1208.3825-1.0552 1.717-.0123.1563-.0423.4469-.0834.8148-.0461.2077-.0702.4603-.0994.7662zm.8905-1.6211c-.0405-.8316.2691-.9185.5967-1.0105a2.8566 2.8566 0 0 0 .135-.0406 1.202 1.202 0 0 0 .1342.103c.5703.3765 1.5823.4213 3.0068.1344-.2016.1769-.5189.3994-.9533.6011-.4098.1903-1.0957.333-1.7473.3636-.7197.0336-1.0859-.0807-1.1721-.151zm.5695-9.2712c-.0059.3508-.0542.6692-.1054 1.0017-.055.3576-.112.7274-.1264 1.1762-.0142.4368.0404.8909.0932 1.3301.1066.887.216 1.8003-.2075 2.7014a3.5272 3.5272 0 0 1-.1876-.3856c-.0527-.1276-.1669-.3326-.3251-.6162-.6156-1.1041-2.0574-3.6896-1.3193-4.7446.3795-.5427 1.3408-.5661 2.1781-.463zm.2284 7.0137a12.3762 12.3762 0 0 0-.0853-.1074l-.0355-.0444c.7262-1.1995.5842-2.3862.4578-3.4385-.0519-.4318-.1009-.8396-.0885-1.2226.0129-.4061.0666-.7543.1185-1.0911.0639-.415.1288-.8443.1109-1.3505.0134-.0531.0188-.1158.0118-.1902-.0457-.4855-.5999-1.938-1.7294-3.253-.6076-.7073-1.4896-1.4972-2.6889-2.0395.5251-.1066 1.2328-.2035 2.0244-.1859 2.0515.0456 3.6746.8135 4.8242 2.2824a.908.908 0 0 1 .0667.1002c.7231 1.3556-.2762 6.2751-2.9867 10.5405zm-8.8166-6.1162c-.025.1794-.3089.4225-.6211.4225a.5821.5821 0 0 1-.0809-.0056c-.1873-.026-.3765-.144-.5059-.3156-.0458-.0605-.1203-.178-.1055-.2844.0055-.0401.0261-.0985.0925-.1488.1182-.0894.3518-.1226.6096-.0867.3163.0441.6426.1938.6113.4186zm7.9305-.4114c.0111.0792-.049.201-.1531.3102-.0683.0717-.212.1961-.4079.2232a.5456.5456 0 0 1-.075.0052c-.2935 0-.5414-.2344-.5607-.3717-.024-.1765.2641-.3106.5611-.352.297-.0414.6111.0088.6356.1851z',
+  figma: 'M15.852 8.981h-4.588V0h4.588c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.491-4.49 4.491zM12.735 7.51h3.117c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-3.117V7.51zm0 1.471H8.148c-2.476 0-4.49-2.014-4.49-4.49S5.672 0 8.148 0h4.588v8.981zm-4.587-7.51c-1.665 0-3.019 1.355-3.019 3.019s1.354 3.02 3.019 3.02h3.117V1.471H8.148zm4.587 15.019H8.148c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h4.588v8.98zM8.148 8.981c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h3.117V8.981H8.148zM8.172 24c-2.489 0-4.515-2.014-4.515-4.49s2.014-4.49 4.49-4.49h4.588v4.441c0 2.503-2.047 4.539-4.563 4.539zm-.024-7.51a3.023 3.023 0 0 0-3.019 3.019c0 1.665 1.365 3.019 3.044 3.019 1.705 0 3.093-1.376 3.093-3.068v-2.97H8.148zm7.704 0h-.098c-2.476 0-4.49-2.014-4.49-4.49s2.014-4.49 4.49-4.49h.098c2.476 0 4.49 2.014 4.49 4.49s-2.014 4.49-4.49 4.49zm-.097-7.509c-1.665 0-3.019 1.355-3.019 3.019s1.355 3.019 3.019 3.019h.098c1.665 0 3.019-1.355 3.019-3.019s-1.355-3.019-3.019-3.019h-.098z',
+  excel: 'M23 1.5q.41 0 .7.3.3.29.3.7v19q0 .41-.3.7-.29.3-.7.3H7q-.41 0-.7-.3-.3-.29-.3-.7V18H1q-.41 0-.7-.3-.3-.29-.3-.7V7q0-.41.3-.7Q.58 6 1 6h5V2.5q0-.41.3-.7.29-.3.7-.3zM6 13.28l1.42 2.66h2.14l-2.38-3.87 2.34-3.8H7.46l-1.3 2.4-.05.08-.04.09-.64-1.28-.66-1.29H2.59l2.27 3.82-2.48 3.85h2.16zM14.25 21v-3H7.5v3zm0-4.5v-3.75H12v3.75zm0-5.25V7.5H12v3.75zm0-5.25V3H7.5v3zm8.25 15v-3h-6.75v3zm0-4.5v-3.75h-6.75v3.75zm0-5.25V7.5h-6.75v3.75zm0-5.25V3h-6.75v3Z',
+};
+
+export interface Direction {
+  /** To'lov sahifasining manzili: /payment/react */
+  id: string;
+  name: string;
+  about: string;
+  logo?: keyof typeof LOGOS;
+  /** Logotipi yo'q kurslar uchun belgi */
+  glyph?: string;
+  /** Eshik ichining rangi, undagi logotip rangi va yopiq eshikdagi logotip rangi */
+  room: string;
+  ink: string;
+  front: string;
+  /** Narxi so'mda, masalan 450000. Yozilmasa, saytda "Narx tez orada e'lon qilinadi" deb chiqadi. */
+  price?: number;
+}
+
+// Yangi kurs qo'shish uchun shu ro'yxatga bitta qator qo'shing.
+// Narx qo'yish uchun qator oxiriga yozing: price: 450000
+export const DIRECTIONS: Direction[] = [
+  { id: 'react', name: 'React', about: 'Zamonaviy saytlar', logo: 'react', room: '#61DAFB', ink: '#0B1B3A', front: '#61DAFB' },
+  { id: 'django', name: 'Django', about: 'Python bilan backend', logo: 'django', room: '#0C4B33', ink: '#FFFFFF', front: '#5FD6A2' },
+  { id: 'flutter', name: 'Flutter', about: 'Mobil ilovalar', logo: 'flutter', room: '#027DFD', ink: '#FFFFFF', front: '#54C5F8' },
+  { id: 'python', name: 'Python', about: 'Dasturlash asoslari', logo: 'python', room: '#FFD43B', ink: '#1E4C78', front: '#FFD43B' },
+  { id: 'javascript', name: 'JavaScript', about: 'Jonli sahifalar', logo: 'javascript', room: '#F7DF1E', ink: '#14140A', front: '#F7DF1E' },
+  { id: 'typescript', name: 'TypeScript', about: 'Ishonchli kod', logo: 'typescript', room: '#3178C6', ink: '#FFFFFF', front: '#6CB2FF' },
+  { id: 'nodejs', name: 'Node.js', about: 'Server dasturlash', logo: 'nodejs', room: '#3C873A', ink: '#FFFFFF', front: '#7FD16B' },
+  { id: 'html-css', name: 'HTML va CSS', about: 'Birinchi saytingiz', logo: 'html', room: '#E34F26', ink: '#FFFFFF', front: '#FF7A50' },
+  { id: 'postgresql', name: 'PostgreSQL', about: "Ma'lumotlar bazasi", logo: 'postgresql', room: '#336791', ink: '#FFFFFF', front: '#8CBDEB' },
+  { id: 'figma', name: 'Figma', about: 'Sayt va ilova dizayni', logo: 'figma', room: '#A259FF', ink: '#FFFFFF', front: '#C79BFF' },
+  { id: 'excel', name: 'Excel', about: 'Jadval va hisobotlar', logo: 'excel', room: '#107C41', ink: '#FFFFFF', front: '#4FD08A' },
+  { id: 'ingliz-tili', name: 'Ingliz tili', about: 'Noldan boshlab', glyph: 'Aa', room: '#F4B942', ink: '#101B3F', front: '#F4B942' },
+];
+
+// Eshiklar shu tartibda navbat bilan ochiladi: yonma-yon emas, devor bo'ylab sakrab
+const TOUR = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
+
+const EASE = 'cubic-bezier(.16, 1, .3, 1)';
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const starPoints = (r: number, c: number) =>
+  Array.from({ length: 16 }, (_, i) => {
+    const radius = i % 2 ? r * 0.7654 : r;
+    return [c + radius * Math.cos((i * Math.PI) / 8), c + radius * Math.sin((i * Math.PI) / 8)].map((n) => n.toFixed(2));
+  });
+const STAR = `polygon(${starPoints(50, 50).map(([x, y]) => `${x}% ${y}%`).join(',')})`;
+const tiles = (fill: string, hole: string) => {
+  const star = (r: number, color: string) => `<polygon points='${starPoints(r, 48).map((p) => p.join(',')).join(' ')}' fill='${color}'/>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>${star(46, fill)}${star(18, hole)}</svg>`)}")`;
+};
+const WALL = tiles('#14225C', '#101B4D');
+const WALL_LIT = tiles('#2646B0', '#101B4D');
+const LEAF = tiles('#2443A8', '#1A2A6B');
+const BAND = tiles('#F7C75F', '#F4B942');
+
+const soonStyles = `
+.s-tiles { position: absolute; inset: 0; background-size: 96px 96px; background-position: center top; }
+.s-light {
+  -webkit-mask-image: radial-gradient(380px circle at var(--lx, 70%) var(--ly, 30%), #000, transparent);
+  mask-image: radial-gradient(380px circle at var(--lx, 70%) var(--ly, 30%), #000, transparent);
+}
+.s-door { touch-action: manipulation; }
+.s-door:focus-visible { outline: 3px solid #F4B942 !important; outline-offset: 6px; }
+.s-glow { position: absolute; inset: -16% -26% 8%; background: radial-gradient(closest-side, var(--room), transparent); opacity: 0; transform: scale(.7); transition: opacity .7s ease, transform 1.1s ${EASE}; }
+.s-arch { clip-path: url(#s-arch-shape); }
+.s-frame { background: #3158CC; transition: background-color .5s ease; }
+.s-room { perspective: 700px; background: var(--room); }
+.s-leaf { position: absolute; top: 0; bottom: 0; width: 50.3%; background-color: #1A2A6B; background-size: 60px 60px; transition: transform 1.1s ${EASE}; backface-visibility: hidden; }
+.s-leaf.is-left { left: 0; transform-origin: left; box-shadow: inset -2px 0 0 #101B4D; background-position: right center; }
+.s-leaf.is-right { right: 0; transform-origin: right; box-shadow: inset 2px 0 0 #101B4D; background-position: left center; }
+.s-star { clip-path: ${STAR}; }
+.s-seal { transition: transform .8s ${EASE}, opacity .35s ease; }
+.s-inside { transform: scale(.45) rotate(-35deg); opacity: 0; transition: transform 1s ${EASE} .08s, opacity .4s ease .08s; }
+.s-ray { background: var(--ink); opacity: .13; }
+
+.s-door.is-open .s-glow { opacity: .55; transform: none; }
+.s-door.is-open .s-frame { background: #F4F7FB; }
+.s-door.is-light.is-open .s-frame { background: #14235C; }
+.s-door.is-open .s-leaf.is-left { transform: rotateY(-82deg); }
+.s-door.is-open .s-leaf.is-right { transform: rotateY(82deg); }
+.s-door.is-open .s-seal { transform: scale(1.7) rotate(120deg); opacity: 0; }
+.s-door.is-open .s-inside { transform: none; opacity: 1; }
+.s-join { transition: background-color .3s ease, transform .5s ${EASE}; }
+.s-door:hover .s-join { background: #fff; transform: translateY(-3px); }
+.s-door.is-light:hover .s-join { background: #14235C; color: #fff; }
+.s-call { transition: background-color .3s ease, transform .4s ${EASE}; }
+.s-call:hover { background-color: #2443A8; transform: scale(1.03); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .s-word { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .18em; margin-bottom: -.18em; }
+  .s-word > span { display: inline-block; animation: s-word 1.1s ${EASE} backwards; }
+  .s-fade { animation: s-fade 1s ${EASE} .5s backwards; }
+  .s-door { animation: s-door 1.1s ${EASE} backwards; }
+  .s-door.is-open .s-ray { animation: s-spin 18s linear infinite; }
+  .s-door.is-open .s-logo { animation: s-beat 1.8s ease-in-out .7s infinite; }
+  .s-door.is-open .s-logo.is-react { animation: s-spin 7s linear infinite; }
+  .s-dot { animation: s-dot 1.5s ease-in-out infinite; }
+  .s-ring { animation: s-ring 3s ease-in-out infinite; }
+  .s-pulse { animation: s-pulse 3s ease-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s-leaf, .s-seal, .s-inside, .s-glow, .s-call, .s-join { transition: none; }
+}
+@keyframes s-word { from { transform: translateY(115%) rotate(4deg); } }
+@keyframes s-fade { from { opacity: 0; transform: translateY(24px); } }
+@keyframes s-door { from { opacity: 0; transform: translateY(80px) scale(.92); } }
+@keyframes s-spin { to { transform: rotate(360deg); } }
+@keyframes s-beat { 50% { transform: scale(1.1); } }
+@keyframes s-dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
+@keyframes s-ring { 0%, 40%, 100% { transform: none; } 5%, 15%, 25% { transform: rotate(-16deg); } 10%, 20%, 30% { transform: rotate(16deg); } }
+@keyframes s-pulse { 0% { transform: scale(.8); opacity: .5; } 60%, 100% { transform: scale(1.7); opacity: 0; } }
+`;
+
+/** Koshin ustidagi yorug'lik: sichqonchaga ergashadi, u bo'lmasa o'zi sekin kezadi. */
+function useTileLight(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || prefersReducedMotion()) return;
+    let frame = 0;
+    let mouse: { x: number; y: number } | null = null;
+    let x = el.clientWidth * 0.7;
+    let y = 200;
+    const tick = (time: number) => {
+      const goal = mouse ?? { x: el.clientWidth * (0.5 + 0.4 * Math.sin(time / 3800)), y: 300 + 220 * Math.cos(time / 2900) };
+      x += (goal.x - x) * 0.07;
+      y += (goal.y - y) * 0.07;
+      el.style.setProperty('--lx', `${x.toFixed(1)}px`);
+      el.style.setProperty('--ly', `${y.toFixed(1)}px`);
+      frame = requestAnimationFrame(tick);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const box = el.getBoundingClientRect();
+      mouse = { x: e.clientX - box.left, y: e.clientY - box.top };
+    };
+    const onLeave = () => { mouse = null; };
+    const observer = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
+    });
+    observer.observe(el);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+    };
+  }, [ref]);
+}
+
+/** Eshiklar navbat bilan o'zi ochilib yopiladi. Odam birortasiga tegsa, navbat to'xtab turadi. */
+function useDoorTour(count: number) {
+  const [open, setOpen] = useState<number | null>(null);
+  const [held, setHeld] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (held || prefersReducedMotion()) return;
+    const tour = TOUR.filter((i) => i < count);
+    let step = 0;
+    let closing = 0;
+    const next = () => {
+      setOpen(tour[step % tour.length]);
+      step += 1;
+      closing = window.setTimeout(() => setOpen(null), 2100);
+    };
+    const first = window.setTimeout(next, 1700);
+    const loop = window.setInterval(next, 2700);
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(closing);
+      window.clearInterval(loop);
+    };
+  }, [held, count]);
 
-  const handleImageError = (courseId: string) => {
-    setImageErrors(prev => ({ ...prev, [courseId]: true }));
-  };
+  const hold = (index: number) => { setHeld(true); setOpen(index); };
+  const release = () => { setHeld(false); setOpen(null); };
+  return { open, hold, release };
+}
 
-  const getCategoryIcon = (category: string) => {
-    switch(category) {
-      case 'IT': return <Code className="w-4 h-4" />;
-      case 'Excel': return <FileSpreadsheet className="w-4 h-4" />;
-      case 'English': return <Languages className="w-4 h-4" />;
-      default: return <BookOpen className="w-4 h-4" />;
-    }
-  };
+function Logo({ direction, className }: { direction: Direction; className: string }) {
+  return direction.logo
+    ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}><path d={LOGOS[direction.logo]} /></svg>
+    : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}><text x="12" y="18" textAnchor="middle" fontSize="18" fontWeight="800" letterSpacing="-1">{direction.glyph}</text></svg>;
+}
 
-  const getCategoryColor = (category: string) => {
-    switch(category) {
-      case 'IT': return 'bg-blue-100 text-blue-700';
-      case 'Excel': return 'bg-green-100 text-green-700';
-      case 'English': return 'bg-purple-100 text-purple-700';
-      default: return 'bg-gray-100 text-gray-700';
-    }
-  };
-
-  const filteredCourses = mockCourses.filter(course => {
-    if (categoryFilter !== 'all' && course.category !== categoryFilter) return false;
-    if (levelFilter !== 'all' && course.level !== levelFilter) return false;
-    if (course.price > maxPrice) return false;
-    if (searchQuery && !course.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !course.description.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-    return true;
-  });
-
-  const clearFilters = () => {
-    setCategoryFilter('all');
-    setLevelFilter('all');
-    setMaxPrice(300000);
-    setSearchQuery('');
-    setMobileFiltersOpen(false);
-  };
-
-  const hasActiveFilters = categoryFilter !== 'all' || levelFilter !== 'all' || maxPrice !== 300000 || searchQuery !== '';
-
-  const categories = [
-    { id: 'all', name: 'Barchasi', icon: BookOpen, count: mockCourses.length },
-    { id: 'IT', name: 'IT Kurslar', icon: Code, count: mockCourses.filter(c => c.category === 'IT').length },
-    { id: 'English', name: 'Ingliz tili', icon: Languages, count: mockCourses.filter(c => c.category === 'English').length },
-  ];
-
-  const levels = [
-    { id: 'all', name: 'Barcha darajalar' },
-    { id: 'beginner', name: 'Boshlang\'ich' },
-    { id: 'intermediate', name: 'O\'rta' },
-    { id: 'pro', name: 'Professional' },
-  ];
-
-  const getLevelBadge = (level: string) => {
-    switch(level) {
-      case 'beginner': return 'bg-green-100 text-green-700';
-      case 'intermediate': return 'bg-blue-100 text-blue-700';
-      case 'pro': return 'bg-purple-100 text-purple-700';
-      default: return 'bg-gray-100 text-gray-700';
-    }
-  };
-
-  const getLevelName = (level: string) => {
-    switch(level) {
-      case 'beginner': return 'Boshlang\'ich';
-      case 'intermediate': return 'O\'rta';
-      case 'pro': return 'Professional';
-      default: return level;
-    }
-  };
-
-  const getFallbackColor = (id: string) => {
-    const colors = [
-      'from-blue-500 to-blue-600',
-      'from-green-500 to-green-600',
-      'from-purple-500 to-purple-600',
-      'from-red-500 to-red-600',
-      'from-yellow-500 to-yellow-600',
-      'from-pink-500 to-pink-600',
-      'from-indigo-500 to-indigo-600',
-      'from-teal-500 to-teal-600',
-    ];
-    const index = parseInt(id) % colors.length;
-    return colors[index];
-  };
-
-  const openYouTubePlaylist = (course: any) => {
-    if (course.playlistUrl) {
-      window.open(course.playlistUrl, '_blank');
-    }
-  };
-
-  const openCourseDetails = (course: any) => {
-    setSelectedCourse(course);
-    setIsModalOpen(true);
-    document.body.style.overflow = 'hidden';
-  };
-
-  const closeCourseDetails = () => {
-    setIsModalOpen(false);
-    setSelectedCourse(null);
-    document.body.style.overflow = 'auto';
-  };
-
-  // Course Detail Modal
-  const CourseDetailModal = () => {
-    if (!selectedCourse) return null;
-
-    return (
-      <div 
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
-        onClick={closeCourseDetails}
-      >
-        <div 
-          className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto animate-scale-up shadow-2xl"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {/* Modal Header with Image */}
-          <div className="relative h-56 md:h-72">
-            {!imageErrors[selectedCourse.id] ? (
-              <img
-                src={selectedCourse.image}
-                alt={selectedCourse.titleUz}
-                className="w-full h-full object-cover rounded-t-2xl"
-                onError={() => handleImageError(selectedCourse.id)}
-              />
-            ) : (
-              <div className={`w-full h-full bg-gradient-to-br ${getFallbackColor(selectedCourse.id)} flex items-center justify-center rounded-t-2xl`}>
-                <BookOpen className="w-16 h-16 text-white/50" />
-              </div>
-            )}
-            <button
-              onClick={closeCourseDetails}
-              className="absolute top-4 right-4 p-2 bg-black/50 hover:bg-black/70 rounded-full text-white transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-6">
-              <h2 className="text-2xl md:text-3xl font-bold text-white">{selectedCourse.titleUz}</h2>
-              <div className="flex items-center gap-3 mt-2">
-                <span className={`text-xs font-medium px-3 py-1 rounded-full ${getCategoryColor(selectedCourse.category)}`}>
-                  {selectedCourse.category}
-                </span>
-                <span className={`text-xs font-medium px-3 py-1 rounded-full ${getLevelBadge(selectedCourse.level)}`}>
-                  {getLevelName(selectedCourse.level)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Modal Content */}
-          <div className="p-6 md:p-8">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Main Content */}
-              <div className="md:col-span-2 space-y-6">
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2">Kurs haqida</h3>
-                  <p className="text-gray-600 leading-relaxed">{selectedCourse.descriptionUz}</p>
-                </div>
-
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">Nimani o'rganasiz?</h3>
-                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {selectedCourse.whatWillLearn?.map((item: string, idx: number) => (
-                      <li key={idx} className="flex items-start gap-2 text-gray-600">
-                        <CheckCircle2 className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" />
-                        <span className="text-sm">{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-3">Natija</h3>
-                  <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-4 border border-indigo-100">
-                    <div className="flex items-start gap-3">
-                      <Target className="w-5 h-5 text-indigo-600 mt-0.5 flex-shrink-0" />
-                      <p className="text-gray-700 text-sm leading-relaxed">{selectedCourse.outcome}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Sidebar */}
-              <div className="space-y-4">
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-sm text-gray-500">Narxi</span>
-                    <span className="text-2xl font-bold text-gray-900">
-                      {selectedCourse.price.toLocaleString()} so'm
-                    </span>
-                  </div>
-                  
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-500">Davomiyligi</span>
-                      <span className="font-medium text-gray-900">{selectedCourse.duration}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-500">O'quvchilar</span>
-                      <span className="font-medium text-gray-900">{selectedCourse.students.toLocaleString()}</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-500">Reyting</span>
-                      <span className="font-medium text-gray-900 flex items-center gap-1">
-                        <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                        {selectedCourse.rating}
-                      </span>
-                    </div>
-                  </div>
-
-                  <Button
-                    onClick={() => openYouTubePlaylist(selectedCourse)}
-                    className="w-full mt-4 bg-red-600 hover:bg-red-700 text-white"
-                  >
-                    <Youtube className="w-4 h-4 mr-2" />
-                    YouTube da ko'rish
-                  </Button>
-
-                  {selectedCourse.playlistUrl && (
-                    <a
-                      href={selectedCourse.playlistUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-600 mt-2 transition-colors"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      Pleylistga o'tish
-                    </a>
-                  )}
-                </div>
-
-                <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
-                  <h4 className="font-semibold text-gray-900 text-sm mb-2">Talablar</h4>
-                  <ul className="space-y-1.5">
-                    {selectedCourse.requirements?.map((req: string, idx: number) => (
-                      <li key={idx} className="flex items-start gap-2 text-sm text-gray-600">
-                        <ArrowRight className="w-3 h-3 text-gray-400 mt-0.5 flex-shrink-0" />
-                        <span>{req}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const FilterSidebar = () => (
-    <div className="space-y-6">
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-        <input
-          type="text"
-          placeholder="Qidirish..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="w-full pl-10 pr-10 py-3 border border-gray-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 text-sm transition-colors"
-        />
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      <div>
-        <Label className="text-sm font-medium text-gray-700 mb-3 block">Kategoriyalar</Label>
-        <div className="grid grid-cols-2 gap-2 lg:block lg:space-y-1.5">
-          {categories.map((category) => {
-            const Icon = category.icon;
-            const isActive = categoryFilter === category.id;
-            return (
-              <button
-                key={category.id}
-                onClick={() => setCategoryFilter(category.id)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl transition-all ${
-                  isActive
-                    ? 'bg-gray-900 text-white shadow-md shadow-gray-900/10'
-                    : 'text-gray-600 hover:bg-gray-50 border border-transparent hover:border-gray-200'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-white' : 'text-gray-400'}`} />
-                  <span className="text-sm font-medium">{category.name}</span>
-                </div>
-                <span className={`text-xs rounded-full px-1.5 py-0.5 ${isActive ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-500'}`}>
-                  {category.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div>
-        <Label className="text-sm font-medium text-gray-700 mb-3 block">Daraja</Label>
-        <div className="flex flex-wrap gap-2 lg:flex-col lg:gap-1.5">
-          {levels.map((level) => (
-            <button
-              key={level.id}
-              onClick={() => setLevelFilter(level.id)}
-              className={`px-4 py-2 rounded-xl transition-all text-sm font-medium lg:w-full lg:text-left ${
-                levelFilter === level.id
-                  ? 'bg-gray-900 text-white shadow-md shadow-gray-900/10'
-                  : 'text-gray-600 hover:bg-gray-50 border border-gray-200'
-              }`}
-            >
-              {level.name}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <div className="flex justify-between mb-3">
-          <Label className="text-sm font-medium text-gray-700">Narx</Label>
-          <span className="text-sm font-bold text-gray-900">
-            {new Intl.NumberFormat('uz-UZ').format(maxPrice)} so'm
+function Arch({ direction, className }: { direction: Direction; className: string }) {
+  const { ink, front, logo } = direction;
+  return (
+    <span aria-hidden="true" className={`s-arch s-frame relative block px-2 pt-2.5 ${className}`}>
+      <span className="s-arch s-room relative block h-full overflow-hidden">
+        <span className="absolute inset-0 flex items-center justify-center pt-7" style={{ color: ink }}>
+          <span className="s-inside relative flex h-32 w-32 items-center justify-center">
+            <span className="s-star s-ray absolute inset-0" />
+            <Logo direction={direction} className={`s-logo relative h-[72px] w-[72px] ${logo === 'react' ? 'is-react' : ''}`} />
           </span>
-        </div>
-        <Slider
-          value={[maxPrice]}
-          onValueChange={(value) => setMaxPrice(value[0])}
-          max={300000}
-          min={0}
-          step={25000}
-          className="mb-3"
-        />
-        <div className="flex justify-between text-xs text-gray-400">
-          <span>0 so'm</span>
-          <span>150,000 so'm</span>
-          <span>300,000 so'm</span>
-        </div>
-      </div>
-
-      {hasActiveFilters && (
-        <button
-          onClick={clearFilters}
-          className="w-full py-3 text-sm font-medium text-gray-600 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 rounded-xl transition-all"
-        >
-          Barcha filterlarni tozalash
-        </button>
-      )}
-    </div>
+        </span>
+        <span className="s-leaf is-left" style={{ backgroundImage: LEAF }} />
+        <span className="s-leaf is-right" style={{ backgroundImage: LEAF }} />
+        <span className="absolute inset-0 flex items-center justify-center pt-7">
+          <span className="s-seal relative flex h-24 w-24 items-center justify-center" style={{ color: front }}>
+            <span className="s-star absolute inset-0 bg-[#0C1540]" />
+            <Logo direction={direction} className="relative h-10 w-10" />
+          </span>
+        </span>
+      </span>
+    </span>
   );
+}
+
+function Door({ direction, order, open, light, onHold, onRelease }: { direction: Direction; order: number; open: boolean; light: boolean; onHold: () => void; onRelease: () => void }) {
+  const { id, name, about, room, ink } = direction;
+  return (
+    <Link
+      to={`/payment/${id}`}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHold(); }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') onRelease(); }}
+      onFocus={onHold}
+      onBlur={onRelease}
+      aria-label={`${name}: ${about}. Tez orada. Ertaroq yozilish`}
+      className={`s-door relative block w-full rounded-2xl text-center ${open ? 'is-open z-10' : ''} ${light ? 'is-light' : ''}`}
+      style={{ '--room': room, '--ink': ink, animationDelay: `${0.35 + order * 0.06}s` } as CSSProperties}
+    >
+      <span aria-hidden="true" className="s-glow" />
+      <Arch direction={direction} className="h-[210px] sm:h-[250px] xl:h-[236px]" />
+      <span aria-hidden="true" className="relative block pt-3.5">
+        <span className="block text-xl font-extrabold leading-tight tracking-tight sm:text-2xl">{name}</span>
+        <span className={`mt-1 block text-[15px] leading-snug ${light ? 'text-[#56617F]' : 'text-[#C9D5F2]'}`}>{about}</span>
+        <span className={`mt-1.5 inline-flex items-center gap-1.5 text-[15px] font-semibold ${light ? 'text-[#101B3F]' : 'text-[#F4B942]'}`}>
+          Tez orada
+          <span className="flex gap-[3px] pt-1">
+            {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
+          </span>
+        </span>
+        <span className="s-join mt-3 flex h-12 items-center justify-center rounded-full bg-[#F4B942] px-2 font-bold text-[#101B3F]">Ertaroq yozilish</span>
+      </span>
+    </Link>
+  );
+}
+
+const ArchShape = () => (
+  <svg width="0" height="0" className="absolute" aria-hidden="true">
+    <clipPath id="s-arch-shape" clipPathUnits="objectBoundingBox">
+      <path d="M0 1V.36C0 .2 .27 .13 .5 0C.73 .13 1 .2 1 .36V1Z" />
+    </clipPath>
+  </svg>
+);
+
+/** Bitta kursning katta eshigi. To'lov sahifasi ishlatadi. */
+export function CourseGate({ direction, open }: { direction: Direction; open: boolean }) {
+  return (
+    <>
+      <style>{soonStyles}</style>
+      <ArchShape />
+      <div className={`s-door relative ${open ? 'is-open' : ''}`} style={{ '--room': direction.room, '--ink': direction.ink } as CSSProperties}>
+        <span aria-hidden="true" className="s-glow" />
+        <Arch direction={direction} className="h-[190px] sm:h-[250px] lg:h-[300px]" />
+      </div>
+    </>
+  );
+}
+
+/** Yopiq eshiklar devori. Bosh sahifa ham shuni ishlatadi. */
+export function CourseDoors({ items, light = false }: { items: Direction[]; light?: boolean }) {
+  const { open, hold, release } = useDoorTour(items.length);
+  return (
+    <>
+      <style>{soonStyles}</style>
+      <ArchShape />
+      <div className="grid grid-cols-2 items-start gap-x-4 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-6">
+        {items.map((d, i) => (
+          <Door key={d.name} direction={d} order={i} light={light} open={open === i} onHold={() => hold(i)} onRelease={release} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function Courses() {
+  const heroRef = useRef<HTMLElement>(null);
+  useTileLight(heroRef);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-indigo-50/30">
+    <div className="premium">
       <Header />
+      <main ref={heroRef} className="relative overflow-clip bg-[#101B4D] text-white">
+        <div aria-hidden="true" className="s-tiles" style={{ backgroundImage: WALL }} />
+        <div aria-hidden="true" className="s-tiles s-light" style={{ backgroundImage: WALL_LIT }} />
 
-      <section className="relative bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 text-white overflow-hidden">
-        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNSI+PHBhdGggZD0iTTM2IDM0djItSDI0di0yaDEyek0zNiAyNHYySDI0di0yaDEyeiIvPjwvZz48L2c+PC9zdmc+')] opacity-20" />
-        <div className="container mx-auto px-4 py-12 md:py-16 relative">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div>
-              <div className="flex items-center gap-3 mb-3">
-                <GraduationCap className="w-8 h-8 text-white/80" />
-                <span className="text-white/80 text-sm font-medium bg-white/20 px-3 py-1 rounded-full">
-                  {filteredCourses.length} ta kurs
-                </span>
-              </div>
-              <h1 className="text-3xl md:text-5xl font-bold mb-2 tracking-tight">
-                Kurslar katalogi
-              </h1>
-              <p className="text-white/80 text-base md:text-lg max-w-2xl">
-                O'zingizga mos kursni tanlang va yangi bilimlarni o'zlashtiring
-              </p>
-            </div>
-            <div className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-2xl px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Star className="w-5 h-5 text-yellow-400 fill-yellow-400" />
-                <span className="font-semibold">4.9</span>
-              </div>
-              <div className="w-px h-8 bg-white/20" />
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-white/70" />
-                <span>27K+</span>
-              </div>
-            </div>
+        <div className="relative mx-auto max-w-[1360px] px-5 pb-20 pt-10 sm:px-10 lg:pt-12">
+          <div className="grid items-end gap-x-14 gap-y-5 lg:grid-cols-[1.7fr_1fr]">
+            <h1 className="text-[clamp(2.6rem,6vw,5.5rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
+              {['Tez', 'orada', 'yangi', 'kurslar', "qo'shiladi"].map((word, i) => (
+                <span key={word}><span className="s-word"><span style={{ animationDelay: `${0.06 + i * 0.08}s` }}>{word}</span></span>{' '}</span>
+              ))}
+            </h1>
+            <p className="s-fade max-w-md text-lg leading-relaxed text-[#D5DFF7] lg:pb-2">
+              Dasturlash, dizayn, Excel va ingliz tili bo'yicha {DIRECTIONS.length} ta kurs tayyorlayapmiz. Ertaroq yozilib, joyingizni band qiling.
+            </p>
           </div>
+
+          <div className="mt-12"><CourseDoors items={DIRECTIONS} /></div>
+        </div>
+      </main>
+
+      <section aria-labelledby="contact-title" className="relative overflow-hidden bg-[#F4B942] text-[#101B3F]">
+        <div aria-hidden="true" className="s-tiles" style={{ backgroundImage: BAND }} />
+        <div className="relative mx-auto flex max-w-[1360px] flex-col gap-8 px-5 py-14 sm:px-10 lg:flex-row lg:items-center lg:justify-between lg:py-16">
+          <div>
+            <h2 id="contact-title" className="text-2xl font-bold tracking-tight sm:text-3xl">Bog'lanish uchun</h2>
+            <a href={`tel:${PHONE.replace(/\s/g, '')}`} className="mt-1 block whitespace-nowrap text-[clamp(2.1rem,6.6vw,5.75rem)] font-extrabold leading-[1.1] tracking-[-0.04em] tabular-nums">{PHONE}</a>
+          </div>
+          <a href={`tel:${PHONE.replace(/\s/g, '')}`} className="s-call flex h-16 shrink-0 items-center justify-center gap-4 self-start rounded-full bg-[#14235C] pl-6 pr-9 text-xl font-bold text-white lg:self-center">
+            <span aria-hidden="true" className="relative flex h-9 w-9 items-center justify-center">
+              <span className="s-pulse absolute inset-0 rounded-full bg-[#F4B942] opacity-0" />
+              <Phone className="s-ring relative h-6 w-6" />
+            </span>
+            Qo'ng'iroq qilish
+          </a>
         </div>
       </section>
-
-      <div className="container mx-auto px-4 py-6 md:py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 md:gap-8">
-          <div className="hidden lg:block lg:col-span-1">
-            <div className="sticky top-24">
-              <Card className="border-0 shadow-xl shadow-gray-200/50 rounded-2xl overflow-hidden">
-                <CardContent className="p-5">
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-2">
-                      <Filter className="w-4 h-4 text-gray-400" />
-                      <h3 className="font-semibold text-gray-900">Filterlar</h3>
-                    </div>
-                    {hasActiveFilters && (
-                      <button
-                        onClick={clearFilters}
-                        className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
-                      >
-                        Tozalash
-                      </button>
-                    )}
-                  </div>
-                  <FilterSidebar />
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          <div className="lg:hidden mb-4">
-            <button
-              onClick={() => setMobileFiltersOpen(true)}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-white border border-gray-200 rounded-xl shadow-sm active:scale-[0.99] transition-transform"
-            >
-              <SlidersHorizontal className="w-4 h-4 text-gray-600" />
-              <span className="font-medium text-gray-700">Filterlar</span>
-              {hasActiveFilters && (
-                <span className="ml-auto bg-gray-900 text-white text-xs px-2 py-0.5 rounded-full">
-                  Faol
-                </span>
-              )}
-              <ChevronDown className="w-4 h-4 text-gray-400" />
-            </button>
-          </div>
-
-          {mobileFiltersOpen && (
-            <div className="fixed inset-0 z-50 lg:hidden">
-              <div className="absolute inset-0 bg-black/50" onClick={() => setMobileFiltersOpen(false)} />
-              <div className="absolute bottom-0 left-0 right-0 bg-white rounded-t-2xl max-h-[85vh] overflow-y-auto animate-slide-up">
-                <div className="sticky top-0 bg-white border-b border-gray-100 px-4 py-4 flex items-center justify-between">
-                  <h3 className="font-semibold text-gray-900">Filterlar</h3>
-                  <button
-                    onClick={() => setMobileFiltersOpen(false)}
-                    className="p-2 hover:bg-gray-100 rounded-full transition-colors"
-                  >
-                    <X className="w-5 h-5 text-gray-500" />
-                  </button>
-                </div>
-                <div className="p-5">
-                  <FilterSidebar />
-                </div>
-                <div className="sticky bottom-0 bg-white border-t border-gray-100 p-4">
-                  <button
-                    onClick={() => setMobileFiltersOpen(false)}
-                    className="w-full py-3 bg-gray-900 text-white font-medium rounded-xl active:scale-[0.99] transition-transform"
-                  >
-                    Qo'llash ({filteredCourses.length} ta kurs)
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="lg:col-span-3">
-            {hasActiveFilters && (
-              <div className="flex flex-wrap gap-2 mb-4 md:mb-6">
-                {categoryFilter !== 'all' && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs md:text-sm">
-                    {getCategoryIcon(categoryFilter)}
-                    {categories.find(c => c.id === categoryFilter)?.name}
-                    <button onClick={() => setCategoryFilter('all')} className="ml-1 hover:text-gray-900">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                )}
-                {levelFilter !== 'all' && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs md:text-sm">
-                    {levels.find(l => l.id === levelFilter)?.name}
-                    <button onClick={() => setLevelFilter('all')} className="ml-1 hover:text-gray-900">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                )}
-                {maxPrice !== 300000 && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs md:text-sm">
-                    {new Intl.NumberFormat('uz-UZ').format(maxPrice)} so'm gacha
-                    <button onClick={() => setMaxPrice(300000)} className="ml-1 hover:text-gray-900">
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                )}
-                <button
-                  onClick={clearFilters}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs md:text-sm text-gray-500 hover:text-gray-700"
-                >
-                  Hammasini tozalash
-                </button>
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 md:mb-6">
-              <div>
-                <h2 className="text-lg md:text-xl font-semibold text-gray-900">
-                  Barcha kurslar
-                </h2>
-                <p className="text-xs md:text-sm text-gray-500">
-                  {filteredCourses.length} ta kurs
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1 border border-gray-200 rounded-xl p-1 self-start bg-white">
-                <button
-                  onClick={() => setViewMode('grid')}
-                  className={`p-2 rounded-lg transition-all ${
-                    viewMode === 'grid' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                  aria-label="Katakcha ko'rinishi"
-                >
-                  <Grid className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => setViewMode('list')}
-                  className={`p-2 rounded-lg transition-all ${
-                    viewMode === 'list' ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-400 hover:text-gray-600'
-                  }`}
-                  aria-label="Ro'yxat ko'rinishi"
-                >
-                  <List className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-
-            {filteredCourses.length > 0 ? (
-              <div
-                className={
-                  viewMode === 'grid'
-                    ? "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-2 gap-4 md:gap-6"
-                    : "space-y-4"
-                }
-              >
-                {filteredCourses.map((course, idx) => (
-                  <div
-                    key={course.id}
-                    style={{
-                      animation: mounted ? `fadeInUp 0.4s ease-out ${idx * 0.05}s forwards` : 'none',
-                      opacity: 0,
-                    }}
-                  >
-                    <Card className={`group overflow-hidden hover:shadow-2xl hover:-translate-y-1 transition-all duration-300 border border-gray-100 rounded-xl md:rounded-2xl ${viewMode === 'list' ? 'flex flex-row' : 'h-full'}`}>
-                      <div className={`relative overflow-hidden ${viewMode === 'list' ? 'w-24 sm:w-48 flex-shrink-0' : 'h-44 sm:h-48 md:h-52'}`}>
-                        {!imageErrors[course.id] ? (
-                          <img
-                            src={course.image}
-                            alt={course.titleUz}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                            onError={() => handleImageError(course.id)}
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className={`w-full h-full bg-gradient-to-br ${getFallbackColor(course.id)} flex items-center justify-center`}>
-                            <div className="text-center text-white p-4">
-                              <BookOpen className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                              <span className="text-xs font-medium opacity-75 block">{course.category}</span>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="absolute top-2 left-2 sm:top-3 sm:left-3">
-                          <span className={`text-[10px] sm:text-xs font-medium px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full ${getCategoryColor(course.category)}`}>
-                            {course.category}
-                          </span>
-                        </div>
-
-                        <div className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3">
-                          <span className={`text-[10px] sm:text-xs font-medium px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full ${getLevelBadge(course.level)}`}>
-                            {getLevelName(course.level)}
-                          </span>
-                        </div>
-
-                        {course.playlistUrl && (
-                          <div 
-                            className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all duration-300 cursor-pointer"
-                            onClick={() => openYouTubePlaylist(course)}
-                          >
-                            <div className="bg-red-600/90 rounded-full p-3 sm:p-4 transform scale-90 group-hover:scale-100 transition-transform duration-300 shadow-lg shadow-red-600/30">
-                              <PlayCircle className="w-8 h-8 sm:w-12 sm:h-12 text-white" />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <CardContent className="p-3 sm:p-4 md:p-5 flex-1 flex flex-col min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-bold text-sm sm:text-base md:text-lg text-gray-900 line-clamp-1 flex-1">
-                            {course.titleUz}
-                          </h3>
-                        </div>
-                        <p className="text-xs sm:text-sm text-gray-500 line-clamp-2 mb-2 sm:mb-3">
-                          {course.descriptionUz}
-                        </p>
-
-                        <div className="flex items-center gap-2 sm:gap-3 text-[10px] sm:text-xs text-gray-500 mb-2 sm:mb-3">
-                          <div className="flex items-center gap-0.5 sm:gap-1">
-                            <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-yellow-400 text-yellow-400" />
-                            <span>{course.rating}</span>
-                          </div>
-                          <div className="flex items-center gap-0.5 sm:gap-1">
-                            <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                            <span>{course.students.toLocaleString()}</span>
-                          </div>
-                          <div className="flex items-center gap-0.5 sm:gap-1">
-                            <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                            <span>{course.duration}</span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 flex-wrap pt-2 sm:pt-3 border-t border-gray-100 mt-auto">
-                          <span className="font-bold text-sm sm:text-base md:text-lg text-gray-900">
-                            {course.price.toLocaleString()} so'm
-                          </span>
-                          
-                          <div className="flex items-center gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => openCourseDetails(course)}
-                              variant="outline"
-                              className="text-xs sm:text-sm px-2 sm:px-3 py-1 sm:py-1.5 border-gray-200 hover:border-gray-300"
-                            >
-                              Batafsil
-                            </Button>
-                            {course.playlistUrl ? (
-                              <Button
-                                size="sm"
-                                onClick={() => openYouTubePlaylist(course)}
-                                className="bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm px-3 py-1.5 sm:px-4 sm:py-2 shadow-sm shadow-red-600/20"
-                              >
-                                <Youtube className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1" />
-                                Ko'rish
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                disabled
-                                className="bg-gray-200 text-gray-500 cursor-not-allowed text-xs sm:text-sm px-3 py-1.5 sm:px-4 sm:py-2"
-                              >
-                                Tez orada
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-
-                        {course.playlistUrl && (
-                          <div className="mt-2 pt-1">
-                            <a
-                              href={course.playlistUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[10px] sm:text-xs text-red-500 hover:text-red-600 transition-colors"
-                            >
-                              <Youtube className="w-3 h-3" />
-                              <span>YouTube pleylist</span>
-                            </a>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-12 md:py-16 bg-white rounded-xl border border-gray-100">
-                <div className="w-14 h-14 md:w-16 md:h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <AlertCircle className="w-6 h-6 text-gray-400" />
-                </div>
-                <h3 className="text-base md:text-lg font-medium text-gray-900 mb-1">Kurs topilmadi</h3>
-                <p className="text-sm text-gray-500 mb-4">Filterlarni o'zgartirib ko'ring</p>
-                <button
-                  onClick={clearFilters}
-                  className="text-sm text-gray-600 hover:text-gray-900 underline"
-                >
-                  Barcha filterlarni tozalash
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {isModalOpen && <CourseDetailModal />}
-
-      <style>{`
-        @keyframes fadeInUp {
-          from {
-            opacity: 0;
-            transform: translateY(20px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes slideUp {
-          from {
-            transform: translateY(100%);
-          }
-          to {
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes fade-in {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-
-        @keyframes scale-up {
-          from {
-            opacity: 0;
-            transform: scale(0.95) translateY(10px);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1) translateY(0);
-          }
-        }
-
-        .animate-slide-up {
-          animation: slideUp 0.3s ease-out;
-        }
-
-        .animate-fade-in {
-          animation: fade-in 0.2s ease-out;
-        }
-
-        .animate-scale-up {
-          animation: scale-up 0.3s ease-out;
-        }
-
-        .line-clamp-1 {
-          display: -webkit-box;
-          -webkit-line-clamp: 1;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-
-        .line-clamp-2 {
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-      `}</style>
     </div>
   );
 }

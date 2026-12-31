@@ -1,5 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { UserProgress } from '../data/mockData';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+
+interface UserProgress {
+  courseId: string;
+  completedLessons: string[];
+  testScores: { [lessonId: string]: number };
+  certificateIssued: boolean;
+}
 
 interface User {
   id: string;
@@ -9,6 +15,9 @@ interface User {
   enrolledCourses: string[];
   progress: { [courseId: string]: UserProgress };
 }
+
+/** Ro'yxatdagi yozuv: foydalanuvchi va uning paroli */
+type StoredUser = User & { password: string };
 
 interface AuthContextType {
   user: User | null;
@@ -22,167 +31,120 @@ interface AuthContextType {
   resetPassword: (email: string, newPassword: string) => boolean;
 }
 
+const SESSION_KEY = 'lms_user';
+const USERS_KEY = 'lms_users';
+
+const read = <T,>(key: string, fallback: T): T => {
+  try {
+    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T | null) ?? fallback;
+  } catch {
+    return fallback; // yozuv buzilgan bo'lsa ham sayt ochiladi
+  }
+};
+const readUsers = () => read<StoredUser[]>(USERS_KEY, []);
+const writeUsers = (users: StoredUser[]) => localStorage.setItem(USERS_KEY, JSON.stringify(users));
+
+const emptyProgress = (courseId: string): UserProgress => ({
+  courseId,
+  completedLessons: [],
+  testScores: {},
+  certificateIssued: false,
+});
+
+/** Sessiyani ham, ro'yxatdagi yozuvni ham birga yangilaydi. Parol o'zgarmaydi. */
+const persist = (user: User) => {
+  localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+  writeUsers(readUsers().map((u) => (u.id === user.id ? { ...u, ...user } : u)));
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  // Darhol o'qiladi: sahifa yangilanganda foydalanuvchi login sahifasiga otilib ketmaydi
+  const [user, setUser] = useState<User | null>(() => read<User | null>(SESSION_KEY, null));
+  // Ketma-ket chaqirilgan o'zgarishlar bir-birini o'chirib yubormasligi uchun eng so'nggi holat
+  const current = useRef(user);
 
+  const save = (next: User) => {
+    current.current = next;
+    setUser(next);
+    persist(next);
+  };
+
+  // Oldin faqat sessiyada qolib ketgan natijalarni ro'yxatga ham ko'chiradi
   useEffect(() => {
-    const storedUser = localStorage.getItem('lms_user');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
+    if (current.current) persist(current.current);
   }, []);
 
+  const startSession = ({ password: _, ...account }: StoredUser) => save(account);
+
   const login = (email: string, password: string): boolean => {
-    // Mock login - in real app, this would call backend
-    const storedUsers = localStorage.getItem('lms_users');
-    const users = storedUsers ? JSON.parse(storedUsers) : [];
-    
-    const foundUser = users.find((u: any) => u.email === email && u.password === password);
-    if (foundUser) {
-      const { password: _, ...userWithoutPassword } = foundUser;
-      setUser(userWithoutPassword);
-      localStorage.setItem('lms_user', JSON.stringify(userWithoutPassword));
-      return true;
-    }
-    return false;
+    const found = readUsers().find((u) => u.email === email && u.password === password);
+    if (!found) return false;
+    startSession(found);
+    return true;
   };
 
   const register = (name: string, email: string, phone: string, password: string): boolean => {
-    const storedUsers = localStorage.getItem('lms_users');
-    const users = storedUsers ? JSON.parse(storedUsers) : [];
-    
-    if (users.find((u: any) => u.email === email)) {
-      return false; // User already exists
-    }
+    const users = readUsers();
+    if (users.some((u) => u.email === email)) return false;
 
-    const newUser = {
-      id: Date.now().toString(),
-      name,
-      email,
-      phone,
-      password,
-      enrolledCourses: [],
-      progress: {}
-    };
-
-    users.push(newUser);
-    localStorage.setItem('lms_users', JSON.stringify(users));
-
-    const { password: _, ...userWithoutPassword } = newUser;
-    setUser(userWithoutPassword);
-    localStorage.setItem('lms_user', JSON.stringify(userWithoutPassword));
+    const account: StoredUser = { id: Date.now().toString(), name, email, phone, password, enrolledCourses: [], progress: {} };
+    writeUsers([...users, account]);
+    startSession(account);
     return true;
   };
 
   const logout = () => {
+    current.current = null;
     setUser(null);
-    localStorage.removeItem('lms_user');
+    localStorage.removeItem(SESSION_KEY);
   };
 
   const enrollCourse = (courseId: string) => {
-    if (!user) return;
-
-    const updatedUser = {
-      ...user,
-      enrolledCourses: [...user.enrolledCourses, courseId],
-      progress: {
-        ...user.progress,
-        [courseId]: {
-          courseId,
-          completedLessons: [],
-          testScores: {},
-          certificateIssued: false
-        }
-      }
-    };
-
-    setUser(updatedUser);
-    localStorage.setItem('lms_user', JSON.stringify(updatedUser));
-
-    // Update in users array
-    const storedUsers = localStorage.getItem('lms_users');
-    const users = storedUsers ? JSON.parse(storedUsers) : [];
-    const userIndex = users.findIndex((u: any) => u.id === user.id);
-    if (userIndex !== -1) {
-      users[userIndex] = { ...users[userIndex], ...updatedUser };
-      localStorage.setItem('lms_users', JSON.stringify(users));
-    }
+    const now = current.current;
+    if (!now) return;
+    save({
+      ...now,
+      enrolledCourses: now.enrolledCourses.includes(courseId) ? now.enrolledCourses : [...now.enrolledCourses, courseId],
+      // Kursga qayta yozilsa, oldingi natijalar saqlanib qoladi
+      progress: { ...now.progress, [courseId]: now.progress[courseId] ?? emptyProgress(courseId) },
+    });
   };
 
   const updateProgress = (courseId: string, lessonId: string, testScore?: number) => {
-    if (!user) return;
-
-    const courseProgress = user.progress[courseId] || {
-      courseId,
-      completedLessons: [],
-      testScores: {},
-      certificateIssued: false
-    };
-
-    const updatedProgress = {
-      ...courseProgress,
-      completedLessons: courseProgress.completedLessons.includes(lessonId)
-        ? courseProgress.completedLessons
-        : [...courseProgress.completedLessons, lessonId],
-      testScores: testScore !== undefined
-        ? { ...courseProgress.testScores, [lessonId]: testScore }
-        : courseProgress.testScores
-    };
-
-    const updatedUser = {
-      ...user,
+    const now = current.current;
+    if (!now) return;
+    const old = now.progress[courseId] ?? emptyProgress(courseId);
+    save({
+      ...now,
       progress: {
-        ...user.progress,
-        [courseId]: updatedProgress
-      }
-    };
-
-    setUser(updatedUser);
-    localStorage.setItem('lms_user', JSON.stringify(updatedUser));
+        ...now.progress,
+        [courseId]: {
+          ...old,
+          completedLessons: old.completedLessons.includes(lessonId) ? old.completedLessons : [...old.completedLessons, lessonId],
+          testScores: testScore !== undefined ? { ...old.testScores, [lessonId]: testScore } : old.testScores,
+        },
+      },
+    });
   };
 
   const issueCertificate = (courseId: string) => {
-    if (!user) return;
-
-    const updatedUser = {
-      ...user,
-      progress: {
-        ...user.progress,
-        [courseId]: {
-          ...user.progress[courseId],
-          certificateIssued: true
-        }
-      }
-    };
-
-    setUser(updatedUser);
-    localStorage.setItem('lms_user', JSON.stringify(updatedUser));
+    const now = current.current;
+    if (!now) return;
+    save({
+      ...now,
+      progress: { ...now.progress, [courseId]: { ...(now.progress[courseId] ?? emptyProgress(courseId)), certificateIssued: true } },
+    });
   };
 
-  // Parolni tiklash uchun: email bazada bor-yo'qligini tekshiradi
-  const checkEmailExists = (email: string): boolean => {
-    const storedUsers = localStorage.getItem('lms_users');
-    const users = storedUsers ? JSON.parse(storedUsers) : [];
-    return users.some((u: any) => u.email === email);
-  };
+  // Parolni tiklash uchun: email ro'yxatda bor-yo'qligini tekshiradi
+  const checkEmailExists = (email: string): boolean => readUsers().some((u) => u.email === email);
 
   // Email topilsa, o'sha foydalanuvchining parolini yangilaydi
   const resetPassword = (email: string, newPassword: string): boolean => {
-    const storedUsers = localStorage.getItem('lms_users');
-    const users = storedUsers ? JSON.parse(storedUsers) : [];
-
-    const userIndex = users.findIndex((u: any) => u.email === email);
-    if (userIndex === -1) {
-      return false;
-    }
-
-    users[userIndex] = { ...users[userIndex], password: newPassword };
-    localStorage.setItem('lms_users', JSON.stringify(users));
-
-    // Agar shu foydalanuvchi hozir tizimga kirgan bo'lsa, sessiyasini yangilash shart emas,
-    // chunki parol saqlanmaydi (login paytida solishtiriladi).
+    if (!checkEmailExists(email)) return false;
+    writeUsers(readUsers().map((u) => (u.email === email ? { ...u, password: newPassword } : u)));
     return true;
   };
 

@@ -1,224 +1,146 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
-import { Header } from '../components/Header';
-import { useAuth } from '../context/AuthContext';
-import { mockCourses } from '../data/mockData';
-import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
-import { Button } from '../components/ui/button';
-import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
-import { Label } from '../components/ui/label';
-import { Progress } from '../components/ui/progress';
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { Link, useParams } from 'react-router';
+import { Check, X } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
+import { Header } from '../components/Header';
+import { MessagePage } from '../components/MessagePage';
+import { useAuth } from '../context/AuthContext';
+import { Course, mockCourses } from '../data/mockData';
+import '../styles/premium.css';
+
+const PASS_SCORE = 70;
+const primary = 'flex h-12 items-center justify-center rounded-lg bg-[#2443A8] px-7 font-semibold text-white transition-colors hover:bg-[#14235C] disabled:bg-[#DAE2F0] disabled:text-[#56617F]';
+const secondary = 'flex h-12 items-center justify-center rounded-lg border border-[#8C99B8] bg-white px-7 font-semibold transition-colors hover:border-[#2443A8] hover:text-[#2443A8] disabled:invisible';
+
+// mockData.ts da kursga lessons qo'shilsa, testlar shu shaklda o'qiladi
+interface Question { id: string; questionUz: string; optionsUz: string[]; correctAnswer: number }
+interface Lesson { id: string; titleUz: string; test?: { questions: Question[] } }
+type CourseWithLessons = Course & { lessons?: Lesson[] };
 
 export function TestPage() {
   const { courseId, lessonId } = useParams<{ courseId: string; lessonId: string }>();
   const { user, updateProgress } = useAuth();
-  const navigate = useNavigate();
-
-  const [currentQuestion, setCurrentQuestion] = useState(0);
-  const [answers, setAnswers] = useState<{ [key: number]: number }>({});
+  const [current, setCurrent] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, number>>({});
   const [showResults, setShowResults] = useState(false);
 
-  const course = mockCourses.find(c => c.id === courseId);
-  const lesson = course?.lessons.find(l => l.id === lessonId);
-  const test = lesson?.test;
+  const course: CourseWithLessons | undefined = mockCourses.find((c) => c.id === courseId);
+  const lesson = course?.lessons?.find((l) => l.id === lessonId);
+  const questions = lesson?.test?.questions;
 
-  if (!course || !lesson || !test) {
-    return <div>Test topilmadi</div>;
+  if (!course || !lesson || !questions?.length) {
+    return <MessagePage title="Test topilmadi" text="Bu dars uchun test hali qo'shilmagan yoki havola eskirgan." to="/courses" action="Kurslarni ko'rish" />;
   }
 
-  const questions = test.questions;
-  const progress = ((currentQuestion + 1) / questions.length) * 100;
+  const correctCount = questions.filter((q, i) => answers[i] === q.correctAnswer).length;
+  const score = Math.round((correctCount / questions.length) * 100);
+  const passed = score >= PASS_SCORE;
+  const isLast = current === questions.length - 1;
 
-  const handleAnswerSelect = (questionIndex: number, answerIndex: number) => {
-    setAnswers({ ...answers, [questionIndex]: answerIndex });
-  };
-
-  const handleNext = () => {
-    if (currentQuestion < questions.length - 1) {
-      setCurrentQuestion(currentQuestion + 1);
-    } else {
-      handleSubmit();
+  const handleNext = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isLast) {
+      setCurrent(current + 1);
+      return;
     }
-  };
-
-  const handlePrevious = () => {
-    if (currentQuestion > 0) {
-      setCurrentQuestion(currentQuestion - 1);
-    }
-  };
-
-  const handleSubmit = () => {
-    let correctCount = 0;
-    questions.forEach((question, index) => {
-      if (answers[index] === question.correctAnswer) {
-        correctCount++;
-      }
-    });
-
-    const score = Math.round((correctCount / questions.length) * 100);
-    
-    if (user) {
-      updateProgress(course.id, lessonId!, score);
-    }
-
+    if (user) updateProgress(course.id, lesson.id, score);
     setShowResults(true);
-
-    if (score >= 70) {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 }
-      });
-      toast.success(`Tabriklaymiz! ${score}% ball`);
-    } else {
-      toast.error(`Test yakunlandi. ${score}% ball`);
+    window.scrollTo(0, 0);
+    if (passed) {
+      confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#2443A8', '#17A3A0', '#F4B942'], disableForReducedMotion: true });
+      toast.success("Testdan o'tdingiz");
     }
+  };
+
+  const restart = () => {
+    setAnswers({});
+    setCurrent(0);
+    setShowResults(false);
   };
 
   if (showResults) {
-    const correctCount = questions.filter((q, i) => answers[i] === q.correctAnswer).length;
-    const score = Math.round((correctCount / questions.length) * 100);
-    const passed = score >= 70;
-
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="premium min-h-screen">
         <Header />
-        <div className="container mx-auto px-4 py-8 max-w-3xl">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-center">Test Natijalari</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="text-center">
-                <div className={`text-6xl font-bold mb-4 ${passed ? 'text-green-600' : 'text-red-600'}`}>
-                  {score}%
-                </div>
-                <p className="text-xl mb-2">
-                  {correctCount} / {questions.length} to'g'ri javob
-                </p>
-                <p className={`text-lg ${passed ? 'text-green-600' : 'text-red-600'}`}>
-                  {passed ? '✓ Test muvaffaqiyatli topshirildi!' : '✗ Test topshirilmadi. Qaytadan urinib ko\'ring.'}
-                </p>
-              </div>
+        <section className={passed ? 'bg-[#14235C] text-white' : 'bg-[#FCE5B2]'}>
+          <div className="mx-auto flex max-w-3xl flex-col gap-6 px-5 py-14 sm:flex-row sm:items-center sm:gap-10">
+            <p className="text-7xl font-extrabold tracking-[-0.04em] sm:text-8xl">{score}%</p>
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight">{passed ? "Testdan o'tdingiz" : "Bu safar o'tolmadingiz"}</h1>
+              <p className="mt-2 text-lg">
+                {questions.length} ta savoldan {correctCount} tasiga to'g'ri javob berdingiz.
+                {!passed && ` O'tish uchun ${PASS_SCORE}% kerak.`}
+              </p>
+            </div>
+          </div>
+        </section>
 
-              <div className="space-y-4">
-                {questions.map((question, index) => {
-                  const userAnswer = answers[index];
-                  const isCorrect = userAnswer === question.correctAnswer;
-
-                  return (
-                    <div key={question.id} className="border rounded-lg p-4">
-                      <div className="flex items-start gap-2 mb-3">
-                        {isCorrect ? (
-                          <CheckCircle2 className="w-5 h-5 text-green-600 mt-0.5" />
-                        ) : (
-                          <XCircle className="w-5 h-5 text-red-600 mt-0.5" />
-                        )}
-                        <div className="flex-1">
-                          <p className="font-medium mb-2">{index + 1}. {question.questionUz}</p>
-                          <p className="text-sm text-gray-600">
-                            Sizning javobingiz: <span className={isCorrect ? 'text-green-600' : 'text-red-600'}>
-                              {question.optionsUz[userAnswer]}
-                            </span>
-                          </p>
-                          {!isCorrect && (
-                            <p className="text-sm text-green-600">
-                              To'g'ri javob: {question.optionsUz[question.correctAnswer]}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex gap-3">
-                <Button 
-                  variant="outline" 
-                  className="flex-1"
-                  onClick={() => navigate(`/course/${courseId}`)}
-                >
-                  Kursga qaytish
-                </Button>
-                {!passed && (
-                  <Button 
-                    className="flex-1"
-                    onClick={() => {
-                      setAnswers({});
-                      setCurrentQuestion(0);
-                      setShowResults(false);
-                    }}
-                  >
-                    Qayta topshirish
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+        <main className="mx-auto max-w-3xl px-5 py-10">
+          <h2 className="text-2xl font-bold">Javoblaringiz</h2>
+          <ol className="mt-3 divide-y divide-[#DAE2F0]">
+            {questions.map((q, i) => {
+              const correct = answers[i] === q.correctAnswer;
+              return (
+                <li key={q.id} className="flex gap-4 py-5">
+                  <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${correct ? 'bg-[#C5EBE8] text-[#0B5F5D]' : 'bg-[#FBD9D5] text-[#B02A22]'}`}>
+                    {correct ? <Check className="h-4 w-4" strokeWidth={3} aria-label="To'g'ri" /> : <X className="h-4 w-4" strokeWidth={3} aria-label="Noto'g'ri" />}
+                  </span>
+                  <div>
+                    <p className="text-lg font-semibold">{i + 1}. {q.questionUz}</p>
+                    <p className="mt-1 text-[#56617F]">Sizning javobingiz: {q.optionsUz[answers[i]]}</p>
+                    {!correct && <p className="mt-1 font-semibold text-[#0B7673]">To'g'ri javob: {q.optionsUz[q.correctAnswer]}</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            {!passed && <button type="button" onClick={restart} className={primary}>Qayta topshirish</button>}
+            <Link to={`/course/${course.id}`} className={passed ? primary : secondary}>Kursga qaytish</Link>
+          </div>
+        </main>
       </div>
     );
   }
 
-  const currentQ = questions[currentQuestion];
+  const question = questions[current];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="premium min-h-screen">
       <Header />
-      <div className="container mx-auto px-4 py-8 max-w-3xl">
-        <Card>
-          <CardHeader>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm text-gray-600">
-                <span>{lesson.titleUz}</span>
-                <span>Savol {currentQuestion + 1} / {questions.length}</span>
-              </div>
-              <Progress value={progress} />
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div>
-              <h3 className="text-xl font-semibold mb-4">
-                {currentQuestion + 1}. {currentQ.questionUz}
-              </h3>
+      <main className="mx-auto max-w-3xl px-5 py-10 md:py-16">
+        <div className="flex justify-between gap-4 text-[#56617F]">
+          <span>{lesson.titleUz}</span>
+          <span className="shrink-0">{current + 1} / {questions.length}</span>
+        </div>
+        <div className="mt-3 flex gap-1.5" role="progressbar" aria-label="Test jarayoni" aria-valuemin={1} aria-valuemax={questions.length} aria-valuenow={current + 1}>
+          {questions.map((q, i) => (
+            <span key={q.id} className={`h-2 flex-1 rounded-full ${i < current ? 'bg-[#2443A8]' : i === current ? 'bg-[#F4B942]' : 'bg-[#DAE2F0]'}`} />
+          ))}
+        </div>
 
-              <RadioGroup
-                value={answers[currentQuestion]?.toString()}
-                onValueChange={(value) => handleAnswerSelect(currentQuestion, parseInt(value))}
-              >
-                {currentQ.optionsUz.map((option, index) => (
-                  <div key={index} className="flex items-center space-x-3 p-4 border rounded-lg hover:bg-gray-50 cursor-pointer">
-                    <RadioGroupItem value={index.toString()} id={`option-${index}`} />
-                    <Label htmlFor={`option-${index}`} className="flex-1 cursor-pointer">
-                      {option}
-                    </Label>
-                  </div>
-                ))}
-              </RadioGroup>
+        <form onSubmit={handleNext}>
+          <fieldset key={question.id} className="mt-10">
+            <legend className="text-3xl font-extrabold leading-tight tracking-tight md:text-4xl">{question.questionUz}</legend>
+            <div className="mt-7 space-y-3">
+              {question.optionsUz.map((option, i) => {
+                const selected = answers[current] === i;
+                return (
+                  <label key={i} className={`flex min-h-16 cursor-pointer items-center gap-4 rounded-xl border-2 px-5 py-3 text-lg transition-colors ${selected ? 'border-[#2443A8] bg-[#E3EAF6] font-semibold' : 'border-[#DAE2F0] bg-white hover:border-[#8C99B8]'}`}>
+                    <input type="radio" name="answer" checked={selected} onChange={() => setAnswers({ ...answers, [current]: i })} className="h-5 w-5 shrink-0 accent-[#2443A8]" />
+                    {option}
+                  </label>
+                );
+              })}
             </div>
-
-            <div className="flex justify-between">
-              <Button
-                variant="outline"
-                onClick={handlePrevious}
-                disabled={currentQuestion === 0}
-              >
-                Orqaga
-              </Button>
-              <Button
-                onClick={handleNext}
-                disabled={answers[currentQuestion] === undefined}
-              >
-                {currentQuestion === questions.length - 1 ? 'Yakunlash' : 'Keyingi'}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          </fieldset>
+          <div className="mt-8 flex justify-between gap-3">
+            <button type="button" onClick={() => setCurrent(current - 1)} disabled={current === 0} className={secondary}>Orqaga</button>
+            <button type="submit" disabled={answers[current] === undefined} className={primary}>{isLast ? 'Yakunlash' : 'Keyingi'}</button>
+          </div>
+        </form>
+      </main>
     </div>
   );
 }

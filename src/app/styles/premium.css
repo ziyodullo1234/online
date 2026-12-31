@@ -1,0 +1,43 @@
+@import url('https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap');
+
+/*
+  Ranglar:
+  #14235C to'q lojuvard   #2443A8 lojuvard   #17A3A0 feruza
+  #F4B942 zafar           #F4F7FB fon        #101B3F matn
+*/
+.premium {
+  font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #101b3f;
+  background: #f4f7fb;
+}
+.premium ::selection { background: #f4b942; color: #101b3f; }
+
+.premium button:not(:disabled),
+.premium [role='button'] { cursor: pointer; }
+
+.premium :is(a, button, input, summary):focus-visible {
+  outline: 3px solid #17a3a0;
+  outline-offset: 2px;
+}
+
+/* Koshin naqshi */
+.tile-star { transform-box: fill-box; transform-origin: center; }
+.tile-star polygon { transform-box: fill-box; transform-origin: center; transition: transform .6s cubic-bezier(.2, .8, .2, 1); }
+.tile-link { outline: none; }
+.tile-link:hover polygon,
+.tile-link:focus-visible polygon { transform: rotate(45deg); }
+.tile-link:focus-visible polygon { stroke: #fff; stroke-width: 5; }
+
+/* Kurs oynasi */
+.course-dialog { border: 0; padding: 0; margin: auto; color: inherit; background: #fff; }
+.course-dialog::backdrop { background: rgba(16, 27, 63, .72); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tile-star { animation: tile-in .7s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .course-dialog[open] { animation: dialog-in .25s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-star polygon { transition: none; }
+}
+@keyframes tile-in { from { opacity: 0; transform: scale(.4) rotate(-45deg); } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(16px); } }
