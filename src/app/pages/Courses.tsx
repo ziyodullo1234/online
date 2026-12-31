@@ -1,6 +1,6 @@
-import { CSSProperties, RefObject, useEffect, useRef, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Phone } from 'lucide-react';
+import { Pause, Phone, Play } from 'lucide-react';
 import { Header } from '../components/Header';
 import '../styles/premium.css';
 
@@ -26,6 +26,8 @@ export interface Direction {
   id: string;
   name: string;
   about: string;
+  /** Kurslar sahifasidagi katta sahnada chiqadigan tushuntirish */
+  detail: string;
   logo?: keyof typeof LOGOS;
   /** Logotipi yo'q kurslar uchun belgi */
   glyph?: string;
@@ -40,18 +42,18 @@ export interface Direction {
 // Yangi kurs qo'shish uchun shu ro'yxatga bitta qator qo'shing.
 // Narx qo'yish uchun qator oxiriga yozing: price: 450000
 export const DIRECTIONS: Direction[] = [
-  { id: 'react', name: 'React', about: 'Zamonaviy saytlar', logo: 'react', room: '#61DAFB', ink: '#0B1B3A', front: '#61DAFB' },
-  { id: 'django', name: 'Django', about: 'Python bilan backend', logo: 'django', room: '#0C4B33', ink: '#FFFFFF', front: '#5FD6A2' },
-  { id: 'flutter', name: 'Flutter', about: 'Mobil ilovalar', logo: 'flutter', room: '#027DFD', ink: '#FFFFFF', front: '#54C5F8' },
-  { id: 'python', name: 'Python', about: 'Dasturlash asoslari', logo: 'python', room: '#FFD43B', ink: '#1E4C78', front: '#FFD43B' },
-  { id: 'javascript', name: 'JavaScript', about: 'Jonli sahifalar', logo: 'javascript', room: '#F7DF1E', ink: '#14140A', front: '#F7DF1E' },
-  { id: 'typescript', name: 'TypeScript', about: 'Ishonchli kod', logo: 'typescript', room: '#3178C6', ink: '#FFFFFF', front: '#6CB2FF' },
-  { id: 'nodejs', name: 'Node.js', about: 'Server dasturlash', logo: 'nodejs', room: '#3C873A', ink: '#FFFFFF', front: '#7FD16B' },
-  { id: 'html-css', name: 'HTML va CSS', about: 'Birinchi saytingiz', logo: 'html', room: '#E34F26', ink: '#FFFFFF', front: '#FF7A50' },
-  { id: 'postgresql', name: 'PostgreSQL', about: "Ma'lumotlar bazasi", logo: 'postgresql', room: '#336791', ink: '#FFFFFF', front: '#8CBDEB' },
-  { id: 'figma', name: 'Figma', about: 'Sayt va ilova dizayni', logo: 'figma', room: '#A259FF', ink: '#FFFFFF', front: '#C79BFF' },
-  { id: 'excel', name: 'Excel', about: 'Jadval va hisobotlar', logo: 'excel', room: '#107C41', ink: '#FFFFFF', front: '#4FD08A' },
-  { id: 'ingliz-tili', name: 'Ingliz tili', about: 'Noldan boshlab', glyph: 'Aa', room: '#F4B942', ink: '#101B3F', front: '#F4B942' },
+  { id: 'react', name: 'React', about: 'Zamonaviy saytlar', detail: "Tugma, forma va ro'yxatlarni alohida bo'laklar qilib yig'ib, tez ishlaydigan sayt quriladi.", logo: 'react', room: '#61DAFB', ink: '#0B1B3A', front: '#61DAFB' },
+  { id: 'django', name: 'Django', about: 'Python bilan backend', detail: "Python'da yozilgan tayyor asos: foydalanuvchilar, ma'lumotlar bazasi va admin panel bitta joyda.", logo: 'django', room: '#0C4B33', ink: '#FFFFFF', front: '#5FD6A2' },
+  { id: 'flutter', name: 'Flutter', about: 'Mobil ilovalar', detail: "Bitta kod yoziladi, ilova esa Android'da ham, iPhone'da ham ishlaydi.", logo: 'flutter', room: '#0468D7', ink: '#FFFFFF', front: '#54C5F8' },
+  { id: 'python', name: 'Python', about: 'Dasturlash asoslari', detail: "O'qilishi oson til. Dasturlashni birinchi marta o'rganayotganlar ko'pincha shundan boshlaydi.", logo: 'python', room: '#FFD43B', ink: '#1E4C78', front: '#FFD43B' },
+  { id: 'javascript', name: 'JavaScript', about: 'Jonli sahifalar', detail: "Brauzer tushunadigan til. Saytdagi menyu, o'yin va animatsiyalar shu bilan harakatlanadi.", logo: 'javascript', room: '#F7DF1E', ink: '#14140A', front: '#F7DF1E' },
+  { id: 'typescript', name: 'TypeScript', about: 'Ishonchli kod', detail: "JavaScript'ning xatoni oldindan ko'rsatadigan shakli. Katta loyihalarda asqotadi.", logo: 'typescript', room: '#3178C6', ink: '#FFFFFF', front: '#6CB2FF' },
+  { id: 'nodejs', name: 'Node.js', about: 'Server dasturlash', detail: "JavaScript'ni serverda ishlatadi: so'rovlarni qabul qiladi va ma'lumotni saytga yetkazadi.", logo: 'nodejs', room: '#347A33', ink: '#FFFFFF', front: '#7FD16B' },
+  { id: 'html-css', name: 'HTML va CSS', about: 'Birinchi saytingiz', detail: "Har qanday saytning suyagi va ko'rinishi. Sayt yasash shu ikkisidan boshlanadi.", logo: 'html', room: '#C73E1A', ink: '#FFFFFF', front: '#FF7A50' },
+  { id: 'postgresql', name: 'PostgreSQL', about: "Ma'lumotlar bazasi", detail: "Foydalanuvchi, buyurtma va to'lovlar tartib bilan saqlanadigan ma'lumotlar bazasi.", logo: 'postgresql', room: '#336791', ink: '#FFFFFF', front: '#8CBDEB' },
+  { id: 'figma', name: 'Figma', about: 'Sayt va ilova dizayni', detail: "Sayt yoki ilova kod yozilishidan oldin shu yerda chiziladi va sinab ko'riladi.", logo: 'figma', room: '#8638E5', ink: '#FFFFFF', front: '#C79BFF' },
+  { id: 'excel', name: 'Excel', about: 'Jadval va hisobotlar', detail: "Hisob-kitob, jadval va hisobotlarni qo'lda emas, formulalar bilan bajarish.", logo: 'excel', room: '#107C41', ink: '#FFFFFF', front: '#4FD08A' },
+  { id: 'ingliz-tili', name: 'Ingliz tili', about: 'Noldan boshlab', detail: "Gapirish, tushunish va yozish. Dasturlash hujjatlarini ham asl tilida o'qiysiz.", glyph: 'Aa', room: '#F4B942', ink: '#101B3F', front: '#F4B942' },
 ];
 
 // Eshiklar shu tartibda navbat bilan ochiladi: yonma-yon emas, devor bo'ylab sakrab
@@ -70,17 +72,11 @@ const tiles = (fill: string, hole: string) => {
   const star = (r: number, color: string) => `<polygon points='${starPoints(r, 48).map((p) => p.join(',')).join(' ')}' fill='${color}'/>`;
   return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>${star(46, fill)}${star(18, hole)}</svg>`)}")`;
 };
-const WALL = tiles('#14225C', '#101B4D');
-const WALL_LIT = tiles('#2646B0', '#101B4D');
 const LEAF = tiles('#2443A8', '#1A2A6B');
 const BAND = tiles('#F7C75F', '#F4B942');
 
 const soonStyles = `
 .s-tiles { position: absolute; inset: 0; background-size: 96px 96px; background-position: center top; }
-.s-light {
-  -webkit-mask-image: radial-gradient(380px circle at var(--lx, 70%) var(--ly, 30%), #000, transparent);
-  mask-image: radial-gradient(380px circle at var(--lx, 70%) var(--ly, 30%), #000, transparent);
-}
 .s-door { touch-action: manipulation; }
 .s-door:focus-visible { outline: 3px solid #F4B942 !important; outline-offset: 6px; }
 .s-glow { position: absolute; inset: -16% -26% 8%; background: radial-gradient(closest-side, var(--room), transparent); opacity: 0; transform: scale(.7); transition: opacity .7s ease, transform 1.1s ${EASE}; }
@@ -109,9 +105,6 @@ const soonStyles = `
 .s-call:hover { background-color: #2443A8; transform: scale(1.03); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .s-word { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .18em; margin-bottom: -.18em; }
-  .s-word > span { display: inline-block; animation: s-word 1.1s ${EASE} backwards; }
-  .s-fade { animation: s-fade 1s ${EASE} .5s backwards; }
   .s-door { animation: s-door 1.1s ${EASE} backwards; }
   .s-door.is-open .s-ray { animation: s-spin 18s linear infinite; }
   .s-door.is-open .s-logo { animation: s-beat 1.8s ease-in-out .7s infinite; }
@@ -123,8 +116,6 @@ const soonStyles = `
 @media (prefers-reduced-motion: reduce) {
   .s-leaf, .s-seal, .s-inside, .s-glow, .s-call, .s-join { transition: none; }
 }
-@keyframes s-word { from { transform: translateY(115%) rotate(4deg); } }
-@keyframes s-fade { from { opacity: 0; transform: translateY(24px); } }
 @keyframes s-door { from { opacity: 0; transform: translateY(80px) scale(.92); } }
 @keyframes s-spin { to { transform: rotate(360deg); } }
 @keyframes s-beat { 50% { transform: scale(1.1); } }
@@ -132,45 +123,6 @@ const soonStyles = `
 @keyframes s-ring { 0%, 40%, 100% { transform: none; } 5%, 15%, 25% { transform: rotate(-16deg); } 10%, 20%, 30% { transform: rotate(16deg); } }
 @keyframes s-pulse { 0% { transform: scale(.8); opacity: .5; } 60%, 100% { transform: scale(1.7); opacity: 0; } }
 `;
-
-/** Koshin ustidagi yorug'lik: sichqonchaga ergashadi, u bo'lmasa o'zi sekin kezadi. */
-function useTileLight(ref: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || prefersReducedMotion()) return;
-    let frame = 0;
-    let mouse: { x: number; y: number } | null = null;
-    let x = el.clientWidth * 0.7;
-    let y = 200;
-    const tick = (time: number) => {
-      const goal = mouse ?? { x: el.clientWidth * (0.5 + 0.4 * Math.sin(time / 3800)), y: 300 + 220 * Math.cos(time / 2900) };
-      x += (goal.x - x) * 0.07;
-      y += (goal.y - y) * 0.07;
-      el.style.setProperty('--lx', `${x.toFixed(1)}px`);
-      el.style.setProperty('--ly', `${y.toFixed(1)}px`);
-      frame = requestAnimationFrame(tick);
-    };
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      const box = el.getBoundingClientRect();
-      mouse = { x: e.clientX - box.left, y: e.clientY - box.top };
-    };
-    const onLeave = () => { mouse = null; };
-    const observer = new IntersectionObserver(([entry]) => {
-      cancelAnimationFrame(frame);
-      if (entry.isIntersecting) frame = requestAnimationFrame(tick);
-    });
-    observer.observe(el);
-    el.addEventListener('pointermove', onMove);
-    el.addEventListener('pointerleave', onLeave);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      el.removeEventListener('pointermove', onMove);
-      el.removeEventListener('pointerleave', onLeave);
-    };
-  }, [ref]);
-}
 
 /** Eshiklar navbat bilan o'zi ochilib yopiladi. Odam birortasiga tegsa, navbat to'xtab turadi. */
 function useDoorTour(count: number) {
@@ -299,32 +251,247 @@ export function CourseDoors({ items, light = false }: { items: Direction[]; ligh
   );
 }
 
-export function Courses() {
-  const heroRef = useRef<HTMLElement>(null);
-  useTileLight(heroRef);
+/* ---------- Katta sahna: tanlangan kurs butun ekranni egallaydi ---------- */
+
+const showStyles = `
+.c-stage { min-height: max(620px, 100vh); min-height: max(620px, 100svh); touch-action: pan-y; }
+.c-doors { position: absolute; inset: 0; perspective: 1800px; overflow: hidden; pointer-events: none; }
+.c-leaf { position: absolute; top: 0; bottom: 0; width: 50.1%; background-color: #1A2A6B; background-size: 96px 96px; backface-visibility: hidden; transition: transform .95s ${EASE}; }
+.c-leaf.is-left { left: 0; transform-origin: left; background-position: right center; box-shadow: inset -3px 0 0 #101B4D; transform: rotateY(-90deg); }
+.c-leaf.is-right { right: 0; transform-origin: right; background-position: left center; box-shadow: inset 3px 0 0 #101B4D; transform: rotateY(90deg); }
+.c-seal { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; transform: scale(0) rotate(-180deg); transition: transform .6s ${EASE}; }
+.c-stage.is-shut .c-leaf { transform: none; transition: transform .5s cubic-bezier(.5, 0, .2, 1); }
+.c-stage.is-shut .c-seal { transform: none; }
+.c-in { transition: opacity .8s ${EASE}, transform 1.1s ${EASE}; transition-delay: calc(.22s + var(--n, 0) * .07s); }
+.c-stage.is-shut .c-in { opacity: 0; transform: translateY(48px); transition: none; }
+.c-emblem { transition: transform 1.5s ${EASE} .12s; transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+.c-stage.is-shut .c-emblem { transform: scale(.5) rotate(-60deg); transition: none; }
+.c-stage.is-tilting .c-emblem { transition: transform .25s ease-out; }
+.c-name { font-size: calc(clamp(2.6rem, min(15vw, 13svh), 7.4rem) * var(--fit)); }
+@media (min-width: 1024px) { .c-name { font-size: calc(clamp(4rem, min(9.2vw, 17svh), 9.5rem) * var(--fit)); } }
+.c-go { background: var(--ink); color: var(--room); transition: transform .5s ${EASE}; }
+.c-go:hover { transform: scale(1.04); }
+.c-stage .c-go:focus-visible, .c-dial button:focus-visible { outline: 3px solid var(--ink) !important; outline-offset: 3px; }
+
+.c-dial { scrollbar-width: none; }
+.c-dial::-webkit-scrollbar { display: none; }
+.c-pick > span { background: var(--ink); color: var(--room); opacity: .72; transform: scale(.68); transition: transform .6s ${EASE}, opacity .3s ease; }
+.c-pick:hover > span { opacity: 1; transform: scale(.84); }
+.c-pick[aria-pressed='true'] > span { opacity: 1; transform: rotate(45deg); }
+.c-pick svg { transition: transform .6s ${EASE}; }
+.c-pick[aria-pressed='true'] svg { transform: rotate(-45deg); }
+
+.c-row { isolation: isolate; transition: color .35s ease; }
+.c-row::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 1.25rem; background: var(--room); clip-path: circle(0 at 3.4rem 50%); transition: clip-path .7s ${EASE}; }
+.c-row .s-star { transition: transform .8s ${EASE}; }
+.c-row small { color: #56617F; transition: color .35s ease; }
+.c-row em { transition: background-color .35s ease, color .35s ease; }
+.c-row:focus-visible { outline: 3px solid #2443A8 !important; outline-offset: 2px; }
+@media (hover: hover) {
+  .c-row:hover { color: var(--ink); }
+  .c-row:hover::before { clip-path: circle(130% at 3.4rem 50%); }
+  .c-row:hover .s-star { transform: rotate(90deg) scale(1.1); }
+  .c-row:hover small { color: var(--ink); }
+  .c-row:hover em { background: var(--ink); color: var(--room); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Yulduzlar eshik ochilib bo'lgach aylanadi, shunda ochilish silliq o'tadi */
+  .c-spin { animation: s-spin 60s linear 1.9s infinite; will-change: transform; }
+  .c-spin.is-back { animation-duration: 44s; animation-direction: reverse; }
+  .c-stage.is-shut .c-spin { animation: none; }
+  .c-leaf, .c-seal, .c-emblem { will-change: transform; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .c-doors { display: none; }
+  .c-stage *, .c-row, .c-row * , .c-row::before { transition: none !important; }
+}
+`;
+
+const SHUT_MS = 560;
+const STAY_MS = 5200;
+
+function Showcase() {
+  const count = DIRECTIONS.length;
+  const stageRef = useRef<HTMLElement>(null);
+  const dialRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const [picked, setPicked] = useState(0); // terishda belgilangani: eshik yopilishini kutmaydi
+  const [shut, setShut] = useState(() => !prefersReducedMotion());
+  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
+  const [resting, setResting] = useState(false);
+  const [seen, setSeen] = useState(true);
+  const timer = useRef(0);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    timer.current = window.setTimeout(() => setShut(false), 450);
+    return () => window.clearTimeout(timer.current);
+  }, []);
+
+  /** Eshik yopiladi, orqasida kurs almashadi, keyin eshik ochiladi. */
+  const show = useCallback((index: number) => {
+    const next = (index + count) % count;
+    setPicked(next);
+    window.clearTimeout(timer.current);
+    if (prefersReducedMotion()) {
+      setActive(next);
+      return;
+    }
+    setShut(true);
+    timer.current = window.setTimeout(() => {
+      setActive(next);
+      timer.current = window.setTimeout(() => setShut(false), 180);
+    }, SHUT_MS);
+  }, [count]);
+
+  const choose = (index: number) => {
+    setPlaying(false);
+    if (index !== picked) show(index);
+  };
+
+  useEffect(() => {
+    if (!playing || resting || !seen) return;
+    const next = window.setTimeout(() => show(picked + 1), STAY_MS);
+    return () => window.clearTimeout(next);
+  }, [playing, resting, seen, picked, show]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setSeen(entry.intersectionRatio > 0.4), { threshold: [0, 0.4, 0.6] });
+    observer.observe(stageRef.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  // Telefonda terish yon tomonga suriladi, tanlangan belgi o'rtada turadi
+  useEffect(() => {
+    const dial = dialRef.current!;
+    const item = dial.children[picked] as HTMLElement;
+    dial.scrollTo({ left: item.offsetLeft - (dial.clientWidth - item.offsetWidth) / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [picked]);
+
+  const tilt = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse' || shut || prefersReducedMotion()) return;
+    const el = e.currentTarget;
+    el.classList.add('is-tilting');
+    el.style.setProperty('--ry', `${((e.clientX / el.clientWidth - 0.5) * 34).toFixed(1)}deg`);
+    el.style.setProperty('--rx', `${((0.5 - e.clientY / el.clientHeight) * 26).toFixed(1)}deg`);
+  };
+
+  const course = DIRECTIONS[active];
+  const upcoming = DIRECTIONS[picked];
+  const order = (n: number) => ({ '--n': n }) as CSSProperties;
 
   return (
-    <div className="premium">
-      <Header />
-      <main ref={heroRef} className="relative overflow-clip bg-[#101B4D] text-white">
-        <div aria-hidden="true" className="s-tiles" style={{ backgroundImage: WALL }} />
-        <div aria-hidden="true" className="s-tiles s-light" style={{ backgroundImage: WALL_LIT }} />
+    <section
+      ref={stageRef}
+      aria-label="Tayyorlanayotgan kurslar"
+      className={`c-stage relative -mt-16 flex flex-col overflow-hidden pt-16 ${shut ? 'is-shut' : ''}`}
+      style={{ background: course.room, color: course.ink, '--room': course.room, '--ink': course.ink } as CSSProperties}
+      onPointerMove={tilt}
+      onPointerLeave={(e) => {
+        e.currentTarget.classList.remove('is-tilting');
+        e.currentTarget.style.setProperty('--rx', '0deg');
+        e.currentTarget.style.setProperty('--ry', '0deg');
+      }}
+      onTouchStart={(e) => {
+        const inDial = dialRef.current!.contains(e.target as Node);
+        swipe.current = inDial ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }}
+      onTouchEnd={(e) => {
+        if (!swipe.current) return;
+        const dx = e.changedTouches[0].clientX - swipe.current.x;
+        const dy = e.changedTouches[0].clientY - swipe.current.y;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) choose((picked + (dx < 0 ? 1 : -1) + count) % count);
+      }}
+    >
+      <div className="relative mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-5 pt-7 sm:px-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:pt-10 2xl:max-w-[1600px]">
+        <h1 className="relative z-10 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:col-span-2 lg:text-4xl">Tez orada yangi kurslar qo'shiladi</h1>
 
-        <div className="relative mx-auto max-w-[1360px] px-5 pb-20 pt-10 sm:px-10 lg:pt-12">
-          <div className="grid items-end gap-x-14 gap-y-5 lg:grid-cols-[1.7fr_1fr]">
-            <h1 className="text-[clamp(2.6rem,6vw,5.5rem)] font-extrabold leading-[1.02] tracking-[-0.04em]">
-              {['Tez', 'orada', 'yangi', 'kurslar', "qo'shiladi"].map((word, i) => (
-                <span key={word}><span className="s-word"><span style={{ animationDelay: `${0.06 + i * 0.08}s` }}>{word}</span></span>{' '}</span>
-              ))}
-            </h1>
-            <p className="s-fade max-w-md text-lg leading-relaxed text-[#D5DFF7] lg:pb-2">
-              Dasturlash, dizayn, Excel va ingliz tili bo'yicha {DIRECTIONS.length} ta kurs tayyorlayapmiz. Ertaroq yozilib, joyingizni band qiling.
-            </p>
+        <div aria-hidden="true" className="relative min-h-[190px] [perspective:1100px] lg:order-last">
+          <div className="c-emblem absolute left-1/2 top-1/2 h-0 w-0">
+            <div className="absolute left-1/2 top-1/2 flex h-[min(68vw,34svh)] w-[min(68vw,34svh)] -translate-x-1/2 -translate-y-1/2 items-center justify-center lg:h-[min(40vw,66svh)] lg:w-[min(40vw,66svh)]">
+              <span className="s-star c-spin absolute -inset-[32%] opacity-[.07]" style={{ background: course.ink }} />
+              <span className="s-star c-spin is-back absolute -inset-[8%] opacity-[.11]" style={{ background: course.ink }} />
+              <span className="s-star absolute inset-[14%]" style={{ background: course.ink }} />
+              <span className="relative h-[34%] w-[34%]" style={{ color: course.room }}><Logo direction={course} className="h-full w-full" /></span>
+            </div>
           </div>
-
-          <div className="mt-12"><CourseDoors items={DIRECTIONS} /></div>
         </div>
-      </main>
+
+        <div className="relative z-10 self-center pb-2 lg:pb-0" aria-live={playing ? 'off' : 'polite'}>
+          <h2 className="c-in c-name whitespace-nowrap font-extrabold leading-none tracking-[-0.05em]" style={{ '--fit': Math.min(1, 9.4 / course.name.length) } as CSSProperties}>{course.name}</h2>
+          <p className="c-in mt-3 min-h-[5.1em] max-w-[34rem] text-lg font-medium leading-relaxed sm:min-h-[3.4em] lg:mt-6 lg:text-2xl lg:leading-normal" style={order(1)}>{course.detail}</p>
+          <div className="c-in mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 lg:mt-9" style={order(2)}>
+            <Link to={`/payment/${course.id}`} aria-label={`${course.name} kursiga ertaroq yozilish`} className="c-go flex h-14 items-center whitespace-nowrap rounded-full px-7 text-lg font-bold lg:h-16 lg:px-10 lg:text-xl">Ertaroq yozilish</Link>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-lg font-bold">
+              Tez orada
+              <span aria-hidden="true" className="flex gap-[3px] pt-1.5">
+                {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div aria-hidden="true" className="c-doors z-20">
+        <span className="c-leaf is-left" style={{ backgroundImage: LEAF }} />
+        <span className="c-leaf is-right" style={{ backgroundImage: LEAF }} />
+        <span className="c-seal flex items-center justify-center" style={{ color: upcoming.front }}>
+          <span className="s-star absolute inset-0 bg-[#0C1540]" />
+          <Logo direction={upcoming} className="relative h-24 w-24" />
+        </span>
+      </div>
+
+      <div
+        className="relative z-30 mx-auto flex w-full max-w-[1360px] items-center gap-2 py-4 sm:px-10 lg:py-6 2xl:max-w-[1600px]"
+        style={shut ? { '--ink': '#F4F7FB', '--room': '#14235C', color: '#F4F7FB' } as CSSProperties : undefined}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') setResting(true); }}
+        onPointerLeave={() => setResting(false)}
+      >
+        <div ref={dialRef} role="group" aria-label="Kursni tanlang" className="c-dial relative flex flex-1 overflow-x-auto px-3 py-1 sm:px-0 lg:justify-between">
+          {DIRECTIONS.map((d, i) => (
+            <button key={d.id} type="button" aria-label={d.name} title={d.name} aria-pressed={picked === i} onClick={() => choose(i)} className="c-pick h-[68px] w-[68px] shrink-0 p-1 lg:h-20 lg:w-20">
+              <span className="s-star flex h-full w-full items-center justify-center"><Logo direction={d} className="h-[42%] w-[42%]" /></span>
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setPlaying(!playing)} aria-label={playing ? "Avtomatik almashishni to'xtatish" : 'Avtomatik almashtirish'} className="mr-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-current sm:mr-0">
+          {playing ? <Pause className="h-5 w-5" fill="currentColor" strokeWidth={0} /> : <Play className="ml-0.5 h-5 w-5" fill="currentColor" strokeWidth={0} />}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+export function Courses() {
+  return (
+    <div className="premium">
+      <style>{soonStyles}{showStyles}</style>
+      <Header />
+      <main>
+        <Showcase />
+
+        <section aria-labelledby="all-title" className="bg-[#F4F7FB] text-[#101B3F]">
+          <div className="mx-auto max-w-[1360px] px-2 py-16 sm:px-6 lg:py-24 2xl:max-w-[1600px]">
+            <h2 id="all-title" className="px-3 text-4xl font-extrabold tracking-[-0.03em] sm:px-4 md:text-6xl">Barcha {DIRECTIONS.length} ta kurs</h2>
+            <ul className="mt-8 grid gap-x-6 lg:mt-12 lg:grid-cols-2">
+              {DIRECTIONS.map((d) => (
+                <li key={d.id}>
+                  <Link to={`/payment/${d.id}`} aria-label={`${d.name}: ${d.about}. Ertaroq yozilish`} className="c-row relative flex items-center gap-4 rounded-[1.25rem] px-3 py-3 sm:gap-6 sm:px-4 sm:py-4" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
+                    <span aria-hidden="true" className="relative flex h-16 w-16 shrink-0 items-center justify-center sm:h-20 sm:w-20" style={{ color: d.ink }}>
+                      <span className="s-star absolute inset-0" style={{ background: d.room }} />
+                      <Logo direction={d} className="relative h-7 w-7 sm:h-9 sm:w-9" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xl font-extrabold leading-tight tracking-tight sm:text-3xl">{d.name}</span>
+                      <small className="mt-0.5 block text-[15px] leading-snug sm:text-lg">{d.about}</small>
+                    </span>
+                    <em className="flex h-11 shrink-0 items-center rounded-full bg-[#F4B942] px-4 text-[15px] font-bold not-italic text-[#101B3F] sm:h-12 sm:px-6 sm:text-base">Yozilish</em>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
       <section aria-labelledby="contact-title" className="relative overflow-hidden bg-[#F4B942] text-[#101B3F]">
         <div aria-hidden="true" className="s-tiles" style={{ backgroundImage: BAND }} />
@@ -342,6 +509,7 @@ export function Courses() {
           </a>
         </div>
       </section>
+      </main>
     </div>
   );
 }

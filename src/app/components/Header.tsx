@@ -146,7 +146,7 @@ export function Header() {
                 data-to={l.to}
                 aria-current={l.active ? 'page' : undefined}
                 onMouseEnter={() => setHovered(l.to)}
-                className={`whitespace-nowrap relative flex items-center px-5 pt-3 font-semibold transition-colors duration-300 lg:px-7 ${target === l.to ? 'text-white' : 'text-[#C9D5F2]'}`}
+                className={`whitespace-nowrap relative flex items-center px-2.5 pt-3 font-semibold min-[860px]:px-5 transition-colors duration-300 lg:px-7 ${target === l.to ? 'text-white' : 'text-[#C9D5F2]'}`}
               >
                 {l.label}
               </Link>
