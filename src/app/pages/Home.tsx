@@ -357,8 +357,8 @@ function useInView<T extends Element>() {
 /* ---------- Hozir ochiq turgan o'yinlar ---------- */
 
 const GAMES = [
-  ['Tez yozish', Keyboard], ['Matematika', Calculator], ['Xotira', LayoutGrid], ['Reaksiya', Zap], ['Son topish', Target],
-  ["So'z topish", Shuffle], ['Mantiq', Brain], ['Klik tezligi', MousePointerClick], ["Rang va so'z", Palette], ['Ketma-ketlik', ListOrdered],
+  ['typing', 'Tez yozish', Keyboard], ['math', 'Matematika', Calculator], ['memory', 'Xotira', LayoutGrid], ['reaction', 'Reaksiya', Zap], ['guess', 'Son topish', Target],
+  ['scramble', "So'z topish", Shuffle], ['quiz', 'Mantiq', Brain], ['clicker', 'Klik tezligi', MousePointerClick], ['stroop', "Rang va so'z", Palette], ['sequence', 'Ketma-ketlik', ListOrdered],
 ] as const;
 
 function GamesBand() {
@@ -373,9 +373,9 @@ function GamesBand() {
           <Link to="/games" className="mt-8 inline-flex h-16 items-center rounded-full bg-[#101B4D] px-9 text-lg font-bold text-white transition-colors duration-300 hover:bg-white hover:text-[#101B3F]">O'yinlarni ochish</Link>
         </div>
         <ul ref={ref} className={`h-games flex flex-wrap gap-y-6 sm:grid sm:grid-cols-5 sm:gap-x-4 sm:gap-y-8 ${inView ? 'is-in' : ''}`}>
-          {GAMES.map(([name, Icon], i) => (
-            <li key={name}>
-              <Link to="/games" className="h-game flex flex-col items-center rounded-xl text-center" style={{ animationDelay: `${i * 0.06}s` }}>
+          {GAMES.map(([id, name, Icon], i) => (
+            <li key={id}>
+              <Link to={`/games?oyin=${id}`} className="h-game flex flex-col items-center rounded-xl text-center" style={{ animationDelay: `${i * 0.06}s` }}>
                 <span className="relative flex aspect-square w-full max-w-[72px] items-center sm:max-w-[128px] justify-center">
                   <span aria-hidden="true" className="h-star absolute inset-0 bg-[#101B4D]" />
                   <Icon aria-hidden="true" className="relative h-[38%] w-[38%] text-white" strokeWidth={1.8} />

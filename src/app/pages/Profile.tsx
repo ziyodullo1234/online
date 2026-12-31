@@ -104,17 +104,17 @@ interface ProfileUser {
 }
 
 /** Aqliy o'yinlar sahifasi saqlagan rekordlar */
-const GAMES: { key: string; name: string; unit: string; icon: LucideIcon }[] = [
-  { key: 'bestWpm', name: 'Tez yozish', unit: "so'z/daqiqa", icon: Keyboard },
-  { key: 'bestMathScore', name: 'Matematika', unit: 'ball', icon: Calculator },
-  { key: 'bestMemoryMoves', name: 'Xotira', unit: 'harakat', icon: LayoutGrid },
-  { key: 'bestReactionTime', name: 'Reaksiya', unit: 'ms', icon: Zap },
-  { key: 'bestGuessAttempts', name: 'Son topish', unit: 'urinish', icon: Target },
-  { key: 'bestScrambleScore', name: "So'z topish", unit: 'ball', icon: Shuffle },
-  { key: 'bestQuizScore', name: 'Mantiq', unit: 'ball', icon: Brain },
-  { key: 'bestClickCount', name: 'Klik tezligi', unit: 'marta', icon: MousePointerClick },
-  { key: 'bestStroopScore', name: "Rang va so'z", unit: 'ball', icon: Palette },
-  { key: 'bestSequenceLevel', name: 'Ketma-ketlik', unit: 'daraja', icon: ListOrdered },
+const GAMES: { id: string; key: string; name: string; unit: string; icon: LucideIcon }[] = [
+  { id: 'typing', key: 'bestWpm', name: 'Tez yozish', unit: "so'z/daqiqa", icon: Keyboard },
+  { id: 'math', key: 'bestMathScore', name: 'Matematika', unit: 'ball', icon: Calculator },
+  { id: 'memory', key: 'bestMemoryMoves', name: 'Xotira', unit: 'harakat', icon: LayoutGrid },
+  { id: 'reaction', key: 'bestReactionTime', name: 'Reaksiya', unit: 'ms', icon: Zap },
+  { id: 'guess', key: 'bestGuessAttempts', name: 'Son topish', unit: 'urinish', icon: Target },
+  { id: 'scramble', key: 'bestScrambleScore', name: "So'z topish", unit: 'ball', icon: Shuffle },
+  { id: 'quiz', key: 'bestQuizScore', name: 'Mantiq', unit: 'ball', icon: Brain },
+  { id: 'clicker', key: 'bestClickCount', name: 'Klik tezligi', unit: 'marta', icon: MousePointerClick },
+  { id: 'stroop', key: 'bestStroopScore', name: "Rang va so'z", unit: 'ball', icon: Palette },
+  { id: 'sequence', key: 'bestSequenceLevel', name: 'Ketma-ketlik', unit: 'daraja', icon: ListOrdered },
 ];
 const readRecords = () => GAMES.map((game) => {
   try {
@@ -410,7 +410,7 @@ export function Profile() {
             <ul className="mt-12 grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-5 lg:gap-y-14">
               {records.map((r, i) => (
                 <li key={r.key} className="p-game" style={{ animationDelay: `${i * 0.07}s` }}>
-                  <Link to="/games" className="block rounded-2xl text-center">
+                  <Link to={`/games?oyin=${r.id}`} className="block rounded-2xl text-center">
                     <span className={`relative mx-auto flex h-32 w-32 items-center justify-center sm:h-28 sm:w-28 lg:h-40 lg:w-40 ${r.value ? 'text-[#101B3F]' : 'text-[#A9BCEE]'}`}>
                       <span aria-hidden="true" className={`p-tile absolute inset-0 ${r.value ? 'bg-[#F4B942]' : 'bg-[#1A2F80]'}`} />
                       <r.icon aria-hidden="true" className="p-icon relative h-12 w-12 sm:h-10 sm:w-10 lg:h-14 lg:w-14" strokeWidth={1.75} />

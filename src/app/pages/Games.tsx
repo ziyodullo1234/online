@@ -1,7 +1,9 @@
-import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import confetti from 'canvas-confetti';
 import {
-  Atom, BookOpen, Brain, Calculator, Code, Globe, Heart, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
-  LucideIcon, MousePointerClick, Music, Palette, Rocket, Shuffle, Target, Trophy, Zap,
+  ArrowLeft, Atom, BookOpen, Brain, Calculator, Check, Code, Globe, Heart, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
+  LucideIcon, MousePointerClick, Music, Palette, Rocket, Shuffle, Target, Trophy, X, Zap,
 } from 'lucide-react';
 import { Header } from '../components/Header';
 import '../styles/premium.css';
@@ -20,9 +22,6 @@ const tiles = (fill: string, hole: string) => {
 };
 
 const gameStyles = `
-.g-star { clip-path: ${STAR}; background: #2443A8; transition: transform .9s ${EASE}, background-color .4s ease; }
-.g-pick:hover .g-star { background: #3158CC; transform: rotate(22.5deg); }
-.g-pick[aria-pressed='true'] .g-star { background: #F4B942; transform: rotate(180deg) scale(1.1); }
 .g-big-star { clip-path: ${STAR}; background: #F4B942; }
 .g-button { height: 56px; padding: 0 32px; border-radius: 999px; background: #2443A8; color: #fff; font-size: 18px; font-weight: 700; transition: background-color .3s ease, transform .3s ${EASE}, opacity .3s ease; }
 .g-button:hover:not(:disabled) { background: #14235C; }
@@ -32,7 +31,6 @@ const gameStyles = `
 .g-input { height: 56px; border-radius: 14px; border: 2px solid #8C99B8; background: #fff; text-align: center; font-size: 22px; font-weight: 700; color: #101B3F; }
 .g-pad { touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color .15s ease, transform .25s ${EASE}; }
 .g-pad:active { transform: scale(.985); }
-.g-leaf { position: absolute; top: 0; bottom: 0; width: 50.5%; z-index: 10; pointer-events: none; visibility: hidden; background-size: 96px 96px; }
 .g-card { perspective: 700px; }
 .g-card-inner { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s ${EASE}; }
 .g-card.is-open .g-card-inner { transform: rotateY(180deg); }
@@ -43,26 +41,19 @@ const gameStyles = `
 
 @media (prefers-reduced-motion: no-preference) {
   .g-rise { animation: g-rise .8s ${EASE} backwards; }
-  .g-star-in { animation: g-star-in 1s ${EASE} backwards; }
   .g-pop { animation: g-pop .5s ${EASE}; }
   .g-shake { animation: g-shake .4s ease; }
-  .g-leaf { visibility: visible; }
-  .g-leaf.is-left { animation: g-leaf-left 1s ${EASE} .12s both; }
-  .g-leaf.is-right { animation: g-leaf-right 1s ${EASE} .12s both; }
   .g-spin-in { animation: g-spin-in 1.1s ${EASE} backwards; }
   .g-spark { animation: g-spark .7s ease-out forwards; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .g-star, .g-card-inner, .g-pad, .g-button { transition: none; }
+  .g-card-inner, .g-pad, .g-button { transition: none; }
   .g-spark { display: none; }
 }
 @keyframes g-drain { to { transform: scaleX(0); } }
 @keyframes g-rise { from { opacity: 0; transform: translateY(26px); } }
-@keyframes g-star-in { from { opacity: 0; transform: scale(.3) rotate(-90deg); } }
 @keyframes g-pop { from { transform: scale(.8); opacity: .3; } }
 @keyframes g-shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
-@keyframes g-leaf-left { to { transform: translateX(-101%); visibility: hidden; } }
-@keyframes g-leaf-right { to { transform: translateX(101%); visibility: hidden; } }
 @keyframes g-spin-in { from { transform: scale(0) rotate(-200deg); } }
 @keyframes g-spark { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; } to { transform: translate(-50%, -160%) scale(1.4) rotate(90deg); opacity: 0; } }
 `;
@@ -148,8 +139,11 @@ const Body = ({ children, className = '' }: { children: ReactNode; className?: s
 function Intro({ icon: Icon, onStart, children }: { icon: LucideIcon; onStart: () => void; children: ReactNode }) {
   return (
     <Body>
-      <Icon aria-hidden="true" className="h-16 w-16 text-[#2443A8]" strokeWidth={1.5} />
-      <p className="mb-8 mt-6 max-w-md text-xl leading-relaxed text-[#56617F]">{children}</p>
+      <span aria-hidden="true" className="relative flex h-40 w-40 items-center justify-center text-[color:var(--ink)] lg:h-52 lg:w-52">
+        <span className="g-big-star g-spin-in absolute inset-0" style={{ background: 'var(--room)' }} />
+        <Icon className="relative h-[38%] w-[38%]" strokeWidth={1.6} />
+      </span>
+      <p className="mb-8 mt-7 max-w-md text-balance text-xl leading-relaxed text-[#56617F]">{children}</p>
       <button type="button" onClick={onStart} className="g-button">O'yinni boshlash</button>
     </Body>
   );
@@ -163,6 +157,7 @@ function Result({ value, unit, record, children, onAgain }: { value: number; uni
 
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
+    if (record) confetti({ particleCount: 110, spread: 75, origin: { y: 0.55 }, colors: ['#F4B942', '#17A3A0', '#3158CC', '#D6453D'], disableForReducedMotion: true });
     const timer = window.setTimeout(() => setReady(true), 800);
     let frame = 0;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setShown(value);
@@ -176,7 +171,7 @@ function Result({ value, unit, record, children, onAgain }: { value: number; uni
       frame = requestAnimationFrame(tick);
     }
     return () => { window.clearTimeout(timer); cancelAnimationFrame(frame); };
-  }, [value]);
+  }, [value, record]);
 
   return (
     <Body>
@@ -806,6 +801,115 @@ function SequenceMemory({ save }: PlayProps) {
   );
 }
 
+// ---------- Plitkalardagi jonli namunalar ----------
+
+const demoStyles = `
+.k-demo { position: absolute; inset: 0 0 3.75rem; container-type: size; display: flex; align-items: center; justify-content: center; font-weight: 800; line-height: 1; letter-spacing: -.04em; }
+.k-type { font-size: min(40cqh, 17cqw); }
+.k-type b { font-weight: inherit; }
+.k-type i { display: inline-block; width: .07em; height: .95em; margin-left: .06em; vertical-align: -.12em; background: #F4B942; }
+.k-sum { position: relative; height: 1.15em; overflow: hidden; font-size: min(44cqh, 32cqw); }
+.k-sum span { display: block; height: 1.15em; line-height: 1.15em; text-align: center; white-space: nowrap; }
+.k-cards { display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 3.5cqmin; perspective: 700px; }
+.k-cards > span { position: relative; width: min(24cqw, 25cqh); aspect-ratio: 1; transform-style: preserve-3d; }
+.k-cards em { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 16%; backface-visibility: hidden; }
+.k-cards em:last-child { background: #F4F7FB; transform: rotateY(180deg); }
+.k-star { clip-path: ${STAR}; display: flex; align-items: center; justify-content: center; width: min(76cqh, 60cqw); aspect-ratio: 1; }
+.k-star svg { width: 40%; height: 40%; }
+.k-guess { width: 74cqw; }
+.k-guess > div { height: 1.1em; overflow: hidden; font-size: min(50cqh, 30cqw); text-align: center; }
+.k-guess > div span { display: block; height: 1.1em; line-height: 1.1em; }
+.k-guess > p { position: relative; height: max(8px, 5cqh); margin-top: 5cqh; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.28); }
+.k-guess > p i { position: absolute; inset: 0; background: #fff; transform-origin: left; }
+.k-letters { display: flex; gap: 1.4cqw; }
+.k-letters span { display: flex; align-items: center; justify-content: center; width: min(13cqw, 34cqh); aspect-ratio: .86; border-radius: 18%; background: #F4F7FB; color: #101B3F; font-size: min(8.5cqw, 22cqh); letter-spacing: 0; transform: translate(calc(var(--to) * (100% + 1.4cqw)), var(--lift)) rotate(var(--tilt)); }
+.k-quiz { display: flex; gap: 5cqw; }
+.k-quiz span { display: flex; align-items: center; justify-content: center; width: min(38cqw, 58cqh); aspect-ratio: 1; border-radius: 50%; color: #fff; }
+.k-quiz svg { width: 50%; height: 50%; }
+.k-tap { position: relative; display: flex; }
+.k-tap .k-star { width: min(74cqw, 62cqh); }
+.k-tap > i { position: absolute; left: 50%; top: 50%; width: 22cqw; height: 22cqw; margin: -11cqw; clip-path: ${STAR}; background: #fff; opacity: 0; }
+.k-ink { font-size: min(46cqh, 21cqw); color: #2159E8; }
+.k-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqmin; width: min(78cqh, 72cqw); aspect-ratio: 1; }
+
+.k-tile { position: relative; overflow: hidden; border-radius: 1.75rem; text-align: left; background: var(--room); color: var(--ink); transition: transform .6s ${EASE}; -webkit-tap-highlight-color: transparent; }
+.k-tile:active { transform: scale(.97); }
+.k-tile:focus-visible, .k-round:focus-visible { outline: 3px solid #F4B942 !important; outline-offset: 4px; }
+.k-tile .k-demo { transition: transform .7s ${EASE}; }
+@media (hover: hover) {
+  .k-tile:hover { transform: translateY(-6px); }
+  .k-tile:hover .k-demo { transform: scale(1.07); }
+}
+.k-round { transition: transform .5s ${EASE}, background-color .3s ease; }
+.k-round:hover { transform: scale(1.04); }
+
+/* Tanlangan plitka kattalashib, o'yin maydoniga aylanadi */
+@media (prefers-reduced-motion: no-preference) {
+  .k-room.is-growing { animation: k-grow .85s cubic-bezier(.65, 0, .15, 1) backwards; }
+  .k-room.is-growing .k-late { animation: g-rise .9s ${EASE} .5s backwards; }
+  .k-enter { animation: k-enter .9s ${EASE} backwards; }
+
+  .is-live .k-type b { animation: k-on .01s linear backwards; animation-delay: calc(var(--n) * .2s + .1s); }
+  .is-live .k-sum span { animation: k-sum 2.8s ${EASE}; }
+  .is-live .k-cards > .is-pair { animation: k-flip 2.8s ${EASE}; }
+  .is-live .k-cards > .is-pair ~ .is-pair { animation-delay: .35s; }
+  .is-live .k-react { animation: k-react 2.8s ease; }
+  .is-live .k-guess > div span { animation: k-guess 2.8s ${EASE}; }
+  .is-live .k-guess > p i { animation: k-range 2.8s ${EASE}; }
+  .is-live .k-letters span { animation: k-sort 2.8s ${EASE}; }
+  .is-live .k-quiz span { animation: k-pick 1.4s ${EASE} 2; }
+  .is-live .k-quiz span + span { animation-delay: .7s; }
+  .is-live .k-tap .k-star { animation: k-tap .35s ease 7; }
+  .is-live .k-tap > i { animation: k-spark .7s ease-out calc(var(--n) * .23s) 3; }
+  .is-live .k-ink { animation: k-ink 2.8s steps(1); }
+  .is-live .k-pads span { animation: k-pad 2.8s ease calc(var(--n) * .6s); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-tile, .k-tile .k-demo, .k-round { transition: none; }
+}
+@keyframes k-grow { from { clip-path: inset(var(--t) var(--r) var(--b) var(--l) round 1.75rem); } to { clip-path: inset(0 0 0 0 round 0); } }
+@keyframes k-enter { from { opacity: 0; transform: translateY(70px) scale(.94); } }
+@keyframes k-on { from { opacity: 0; } to { opacity: 0; } }
+@keyframes k-sum { 0%, 25% { transform: none; } 40%, 80% { transform: translateY(-100%); } 95%, 100% { transform: none; } }
+@keyframes k-flip { 0% { transform: none; } 25%, 70% { transform: rotateY(180deg); } 95%, 100% { transform: none; } }
+@keyframes k-react { 0%, 38% { background: #F4B942; transform: none; } 44%, 84% { background: #7CF2B4; transform: scale(1.14) rotate(45deg); } 100% { background: #F4B942; transform: none; } }
+@keyframes k-guess { 0%, 8% { transform: none; } 18%, 32% { transform: translateY(-100%); } 42%, 56% { transform: translateY(-200%); } 66%, 88% { transform: translateY(-300%); } 100% { transform: none; } }
+@keyframes k-range { 0%, 8% { transform: none; } 18%, 32% { transform: translateX(50%) scaleX(.5); } 42%, 56% { transform: translateX(50%) scaleX(.25); } 66%, 88% { transform: translateX(61%) scaleX(.03); } 100% { transform: none; } }
+@keyframes k-sort { 30%, 80% { transform: none; } }
+@keyframes k-pick { 0%, 60%, 100% { transform: none; } 25% { transform: scale(1.18); } }
+@keyframes k-tap { 40% { transform: scale(.84); } }
+@keyframes k-spark { from { transform: rotate(var(--a)) translateY(0) scale(.3); opacity: 1; } to { transform: rotate(var(--a)) translateY(-52cqmin) scale(1); opacity: 0; } }
+@keyframes k-ink { 0% { color: #138A3E; } 25% { color: #8A2BE2; } 50% { color: #B45309; } 75% { color: #2159E8; } }
+@keyframes k-pad { 0%, 24%, 100% { background: var(--dim); transform: none; } 6%, 16% { background: var(--lit); transform: scale(1.07); } }
+`;
+
+const order = (n: number) => ({ '--n': n }) as CSSProperties;
+// So'z aralash turadi: har bir harf o'z o'rnidan necha katak surilgani
+const LETTERS: [string, number, string, string][] = [['K', 3, '-9%', '-8deg'], ['O', 1, '12%', '6deg'], ['D', -2, '-4%', '9deg'], ['L', 2, '9%', '-5deg'], ['A', -3, '-11%', '7deg'], ['R', -1, '5%', '-9deg']];
+const CARD_BACK = tiles('#2443A8', '#14235C');
+
+const DEMOS: Record<string, ReactNode> = {
+  typing: <p className="k-type">{[...'Kelajak'].map((c, i) => <b key={i} style={order(i)}>{c}</b>)}<i /></p>,
+  math: <p className="k-sum"><span>7 × 8</span><span>56</span></p>,
+  memory: (
+    <div className="k-cards" style={{ '--cols': 2 } as CSSProperties}>
+      {[0, 1, 2, 3, 4, 5].map((n) => (
+        <span key={n} className={n === 1 || n === 4 ? 'is-pair' : ''}>
+          <em style={{ backgroundColor: '#14235C', backgroundImage: CARD_BACK, backgroundSize: '100% 100%' }} />
+          <em><Rocket className="h-1/2 w-1/2 text-[#14235C]" /></em>
+        </span>
+      ))}
+    </div>
+  ),
+  reaction: <span className="k-star k-react bg-[#F4B942] text-[#0A1236]"><Zap fill="currentColor" /></span>,
+  guess: <div className="k-guess"><div><span>?</span><span>50</span><span>75</span><span>62</span></div><p><i /></p></div>,
+  scramble: <div className="k-letters">{LETTERS.map(([c, to, lift, tilt]) => <span key={c} style={{ '--to': to, '--lift': lift, '--tilt': tilt } as CSSProperties}>{c}</span>)}</div>,
+  quiz: <div className="k-quiz"><span className="bg-[#0B7F55]"><Check strokeWidth={3.2} /></span><span className="bg-[#C8372F]"><X strokeWidth={3.2} /></span></div>,
+  clicker: <div className="k-tap">{[0, 1, 2, 3, 4].map((n) => <i key={n} style={{ '--n': n, '--a': `${n * 72 - 30}deg` } as CSSProperties} />)}<span className="k-star bg-[#101B4D] text-white"><MousePointerClick /></span></div>,
+  stroop: <p className="k-ink">Qizil</p>,
+  sequence: <div className="k-pads">{PADS.map((p, i) => <span key={p.name} style={{ '--n': [0, 2, 3, 1][i], '--dim': p.dim, '--lit': p.lit, background: p.dim, borderRadius: p.corner } as CSSProperties} />)}</div>,
+};
+
 // ---------- Sahifa ----------
 
 interface Game {
@@ -817,21 +921,29 @@ interface Game {
   unit: string;
   /** Kichik natija yaxshiroq (vaqt, urinishlar) */
   lower?: boolean;
+  /** Plitka va o'yin xonasining rangi, ustidagi matn rangi */
+  room: string;
+  ink: string;
+  /** Plitkaning devordagi o'lchami */
+  size?: 'wide' | 'tall';
   Play: (props: PlayProps) => ReactNode;
 }
 
 const GAMES: Game[] = [
-  { id: 'typing', name: 'Tez yozish', icon: Keyboard, rule: 'Berilgan matnni 30 soniyada tez va xatosiz yozing.', storageKey: 'bestWpm', unit: "so'z/daqiqa", Play: TypingTest },
-  { id: 'math', name: 'Matematika', icon: Calculator, rule: "10 ta misol, har biriga 15 soniya. To'g'ri javob 10 ball.", storageKey: 'bestMathScore', unit: 'ball', Play: MathQuiz },
-  { id: 'memory', name: 'Xotira', icon: LayoutGrid, rule: "Bir xil rasmli kartalarni juft qilib toping. Harakat qancha kam bo'lsa, shuncha yaxshi.", storageKey: 'bestMemoryMoves', unit: 'harakat', lower: true, Play: MemoryGame },
-  { id: 'reaction', name: 'Reaksiya', icon: Zap, rule: "Maydon yashil bo'lgan zahoti bosing.", storageKey: 'bestReactionTime', unit: 'ms', lower: true, Play: ReactionGame },
-  { id: 'guess', name: 'Son topish', icon: Target, rule: '1 dan 100 gacha yashiringan sonni eng kam urinishda toping.', storageKey: 'bestGuessAttempts', unit: 'urinish', lower: true, Play: GuessGame },
-  { id: 'scramble', name: "So'z topish", icon: Shuffle, rule: "Aralashib ketgan harflardan so'z yig'ing. Harflarni bosing yoki klaviaturada yozing.", storageKey: 'bestScrambleScore', unit: 'ball', Play: WordScramble },
-  { id: 'quiz', name: 'Mantiq', icon: Brain, rule: "Gapni o'qing va u to'g'ri yoki noto'g'ri ekanini ayting.", storageKey: 'bestQuizScore', unit: 'ball', Play: TrueFalseQuiz },
-  { id: 'clicker', name: 'Klik tezligi', icon: MousePointerClick, rule: '10 soniyada necha marta bosa olasiz?', storageKey: 'bestClickCount', unit: 'marta', Play: ClickCounter },
-  { id: 'stroop', name: "Rang va so'z", icon: Palette, rule: "Harflarning rangini tanlang. 45 soniya va 3 ta jon bor.", storageKey: 'bestStroopScore', unit: 'ball', Play: StroopTest },
-  { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered, rule: 'Ranglar yonish tartibini eslab qoling va takrorlang.', storageKey: 'bestSequenceLevel', unit: 'daraja', Play: SequenceMemory },
+  { id: 'typing', name: 'Tez yozish', icon: Keyboard, room: '#2F55C8', ink: '#FFFFFF', size: 'wide', rule: 'Berilgan matnni 30 soniyada tez va xatosiz yozing.', storageKey: 'bestWpm', unit: "so'z/daqiqa", Play: TypingTest },
+  { id: 'math', name: 'Matematika', icon: Calculator, room: '#F4B942', ink: '#101B3F', rule: "10 ta misol, har biriga 15 soniya. To'g'ri javob 10 ball.", storageKey: 'bestMathScore', unit: 'ball', Play: MathQuiz },
+  { id: 'memory', name: 'Xotira', icon: LayoutGrid, room: '#1FB5B1', ink: '#0A1236', size: 'tall', rule: "Bir xil rasmli kartalarni juft qilib toping. Harakat qancha kam bo'lsa, shuncha yaxshi.", storageKey: 'bestMemoryMoves', unit: 'harakat', lower: true, Play: MemoryGame },
+  { id: 'reaction', name: 'Reaksiya', icon: Zap, room: '#0B7F55', ink: '#FFFFFF', rule: "Maydon yashil bo'lgan zahoti bosing.", storageKey: 'bestReactionTime', unit: 'ms', lower: true, Play: ReactionGame },
+  { id: 'guess', name: 'Son topish', icon: Target, room: '#7A35DB', ink: '#FFFFFF', size: 'wide', rule: '1 dan 100 gacha yashiringan sonni eng kam urinishda toping.', storageKey: 'bestGuessAttempts', unit: 'urinish', lower: true, Play: GuessGame },
+  { id: 'scramble', name: "So'z topish", icon: Shuffle, room: '#C73E1A', ink: '#FFFFFF', size: 'wide', rule: "Aralashib ketgan harflardan so'z yig'ing. Harflarni bosing yoki klaviaturada yozing.", storageKey: 'bestScrambleScore', unit: 'ball', Play: WordScramble },
+  { id: 'quiz', name: 'Mantiq', icon: Brain, room: '#C9D8FA', ink: '#101B3F', rule: "Gapni o'qing va u to'g'ri yoki noto'g'ri ekanini ayting.", storageKey: 'bestQuizScore', unit: 'ball', Play: TrueFalseQuiz },
+  { id: 'clicker', name: 'Klik tezligi', icon: MousePointerClick, room: '#FF8F6B', ink: '#101B3F', size: 'tall', rule: '10 soniyada necha marta bosa olasiz?', storageKey: 'bestClickCount', unit: 'marta', Play: ClickCounter },
+  { id: 'stroop', name: "Rang va so'z", icon: Palette, room: '#F4F7FB', ink: '#101B3F', size: 'wide', rule: "Harflarning rangini tanlang. 45 soniya va 3 ta jon bor.", storageKey: 'bestStroopScore', unit: 'ball', Play: StroopTest },
+  { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered, room: '#22337F', ink: '#FFFFFF', rule: 'Ranglar yonish tartibini eslab qoling va takrorlang.', storageKey: 'bestSequenceLevel', unit: 'daraja', Play: SequenceMemory },
 ];
+const SIZES = { wide: 'col-span-2', tall: 'row-span-2' };
+const colors = (g: Game) => ({ '--room': g.room, '--ink': g.ink }) as CSSProperties;
+const HEADER = 64;
 
 const readRecords = () => {
   const records: Record<string, number> = {};
@@ -841,13 +953,142 @@ const readRecords = () => {
   return records;
 };
 
+/** Namunalar navbat bilan jonlanadi, birdaniga ikkitasi. Qolganlari tinch turadi. */
+function useDemoTour() {
+  const [turn, setTurn] = useState(-1);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const first = window.setTimeout(() => setTurn(0), 1300);
+    const loop = window.setInterval(() => { if (!document.hidden) setTurn((n) => n + 1); }, 2900);
+    return () => { window.clearTimeout(first); window.clearInterval(loop); };
+  }, []);
+  // 3 ga sakrash: ketma-ket jonlanadigan plitkalar yonma-yon tushmaydi
+  return (index: number) => turn >= 0 && ((turn * 3) % 10 === index || (turn * 3 + 5) % 10 === index);
+}
+
+function Lobby({ records, onOpen }: { records: Record<string, number>; onOpen: (id: string, from: Element) => void }) {
+  const isLive = useDemoTour();
+  const [hovered, setHovered] = useState('');
+  const done = GAMES.filter((g) => records[g.id] > 0).length;
+
+  return (
+    <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-9 sm:px-10 lg:pt-12 2xl:max-w-[1600px]">
+      <div className="flex flex-col gap-x-16 gap-y-6 px-1 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="g-rise text-[clamp(2.9rem,8.2vw,8.5rem)] font-extrabold leading-[.95] tracking-[-0.05em]">Aqliy o'yinlar</h1>
+          <p className="g-rise mt-4 max-w-xl lg:mt-7 text-lg leading-relaxed text-[#D5DFF7] lg:text-xl" style={{ animationDelay: '.1s' }}>
+            {done > 0 ? `${GAMES.length} ta o'yindan ${done} tasida rekordingiz bor.` : "Bittasini tanlang va birinchi rekordingizni qo'ying."} Rekordlar shu brauzerda saqlanadi.
+          </p>
+        </div>
+        <button type="button" onClick={(e) => onOpen(GAMES[random(GAMES.length)].id, e.currentTarget)} className="k-round flex h-16 shrink-0 items-center justify-center gap-3 self-start rounded-full bg-[#F4B942] px-8 text-lg font-bold text-[#101B3F] lg:self-auto lg:text-xl">
+          <Shuffle aria-hidden="true" className="h-6 w-6" /> Tasodifiy o'yin
+        </button>
+      </div>
+
+      <ul className="mt-9 grid grid-flow-dense auto-rows-[clamp(172px,24vw,250px)] grid-cols-2 gap-3 sm:gap-4 lg:mt-12 lg:auto-rows-[clamp(210px,17.5vw,290px)] lg:grid-cols-4">
+        {GAMES.map((g, i) => (
+          <li key={g.id} className={`k-enter ${g.size ? SIZES[g.size] : ''}`} style={{ animationDelay: `${0.15 + i * 0.055}s` }}>
+            <button
+              type="button"
+              id={`game-${g.id}`}
+              aria-label={`${g.name}. ${g.rule}${records[g.id] > 0 ? ` Rekordingiz: ${records[g.id]} ${g.unit}` : ''}`}
+              onClick={(e) => onOpen(g.id, e.currentTarget)}
+              onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHovered(g.id); }}
+              onPointerLeave={() => setHovered('')}
+              className={`k-tile h-full w-full ${isLive(i) || hovered === g.id ? 'is-live' : ''}`}
+              style={colors(g)}
+            >
+              <span aria-hidden="true" className="contents">
+                <div className="k-demo">{DEMOS[g.id]}</div>
+                <span className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 sm:inset-x-6 sm:bottom-5">
+                  <span className="text-lg font-extrabold leading-tight tracking-tight max-[359px]:text-base sm:text-2xl">{g.name}</span>
+                  {records[g.id] > 0 && <span className="flex shrink-0 items-center gap-1 text-base font-bold tabular-nums sm:text-xl"><Trophy className="h-4 w-4 max-[359px]:hidden sm:h-5 sm:w-5" />{records[g.id]}</span>}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+interface Origin { t: number; r: number; b: number; l: number }
+
+function Room({ game, best, origin, save, onBack, onNext }: { game: Game; best: number; origin: Origin | null; save: Save; onBack: () => void; onNext: (id: string, from: Element) => void }) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const next = GAMES[(GAMES.indexOf(game) + 1) % GAMES.length];
+  const from = origin && { '--t': `${origin.t}px`, '--r': `${origin.r}px`, '--b': `${origin.b}px`, '--l': `${origin.l}px` };
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    titleRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <section aria-label={game.name} className={`k-room flex min-h-[calc(100svh-4rem)] flex-col ${origin ? 'is-growing' : ''}`} style={{ ...colors(game), ...from, background: game.room, color: game.ink } as CSSProperties}>
+      <div className="mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-4 px-3 pb-3 pt-3 sm:px-10 sm:pb-10 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-10 lg:pt-8 2xl:max-w-[1600px]">
+        <div className="k-late flex flex-col px-2 lg:px-0 lg:py-2">
+          <div className="flex items-center justify-between gap-3">
+            <button type="button" onClick={onBack} className="k-round -ml-2 flex h-12 items-center gap-2 rounded-full px-2 text-lg font-bold"><ArrowLeft aria-hidden="true" className="h-6 w-6" /> Barcha o'yinlar</button>
+            {best > 0 && <span className="flex items-center gap-1.5 text-lg font-bold tabular-nums lg:hidden"><Trophy aria-hidden="true" className="h-5 w-5" /><span className="sr-only">Rekordingiz: </span>{best} {game.unit}</span>}
+          </div>
+          <h1 ref={titleRef} tabIndex={-1} className="mt-1 text-4xl font-extrabold leading-none tracking-[-0.04em] outline-none lg:mt-10 lg:text-[clamp(2.8rem,4.6vw,4.4rem)]">{game.name}</h1>
+          <p className="mt-2 text-[17px] font-medium leading-snug lg:mt-5 lg:text-xl lg:leading-relaxed">{game.rule}</p>
+          <div className="mt-auto hidden pt-10 lg:block">
+            <p className="text-lg font-semibold">Rekordingiz</p>
+            {best > 0
+              ? <p key={best} className="g-pop origin-left text-xl font-bold"><span className="text-8xl font-extrabold tracking-[-0.04em]">{best}</span> {game.unit}</p>
+              : <p className="mt-1 text-3xl font-extrabold tracking-tight">Hali yo'q</p>}
+            <button type="button" onClick={(e) => onNext(next.id, e.currentTarget)} className="k-round mt-8 h-14 rounded-full px-7 text-lg font-bold" style={{ background: game.ink, color: game.room }}>Keyingi: {next.name}</button>
+          </div>
+        </div>
+
+        <div className="k-late relative flex min-h-[440px] min-w-0 flex-col items-center overflow-clip rounded-[1.75rem] bg-white p-5 text-[#101B3F] sm:p-9">
+          <game.Play save={save} />
+        </div>
+        <button type="button" onClick={(e) => onNext(next.id, e.currentTarget)} className="k-round h-14 rounded-full text-lg font-bold lg:hidden" style={{ background: game.ink, color: game.room }}>Keyingi: {next.name}</button>
+      </div>
+    </section>
+  );
+}
+
 export function Games() {
-  const [activeId, setActiveId] = useState('typing');
+  // Tanlangan o'yin manzilda turadi (/games?oyin=math): orqaga tugmasi ishlaydi, havolani ulashsa bo'ladi
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const [records, setRecords] = useState(readRecords);
-  const game = GAMES.find((g) => g.id === activeId)!;
-  const best = records[game.id] ?? 0;
+  const [origin, setOrigin] = useState<Origin | null>(null);
+  const lobbyScroll = useRef(0);
+  const lastGame = useRef('');
+  const game = GAMES.find((g) => g.id === params.get('oyin'));
+
+  const open = (id: string, from: Element, replace = false) => {
+    const box = from.getBoundingClientRect();
+    if (!replace) lobbyScroll.current = window.scrollY;
+    setOrigin({ t: box.top - HEADER, r: window.innerWidth - box.right, b: Math.max(0, window.innerHeight - box.bottom), l: box.left });
+    setParams({ oyin: id }, { replace });
+  };
+  const back = () => {
+    if (origin) navigate(-1);
+    else setParams({}, { replace: true });
+  };
+
+  // O'yindan qaytganda devor o'sha joyida ochiladi
+  useLayoutEffect(() => {
+    if (game) {
+      lastGame.current = game.id;
+      return;
+    }
+    if (!lastGame.current) return;
+    setOrigin(null);
+    window.scrollTo(0, lobbyScroll.current);
+    document.getElementById(`game-${lastGame.current}`)?.focus({ preventScroll: true });
+  }, [game]);
 
   const save: Save = (score) => {
+    if (!game) return false;
+    const best = records[game.id];
     const isRecord = score > 0 && (!best || (game.lower ? score < best : score > best));
     if (isRecord) {
       setRecords((all) => ({ ...all, [game.id]: score }));
@@ -856,54 +1097,14 @@ export function Games() {
     return isRecord;
   };
 
-  const leaf: CSSProperties = { backgroundColor: '#14235C', backgroundImage: tiles('#2443A8', '#14235C') };
-
   return (
-    <div className="premium">
-      <style>{gameStyles}</style>
+    <div className="premium" style={{ background: '#101B4D' }}>
+      <style>{gameStyles}{demoStyles}</style>
       <Header />
-      <main className="min-h-[calc(100vh-4rem)] overflow-clip bg-[#101B4D] text-white">
-        <div className="mx-auto max-w-[1360px] px-5 pb-16 pt-10 sm:px-10 lg:pt-12">
-          <div className="flex flex-col gap-x-16 gap-y-3 lg:flex-row lg:items-end lg:justify-between">
-            <h1 className="g-rise text-[clamp(2.75rem,6vw,5.5rem)] font-extrabold leading-none tracking-[-0.04em]">Aqliy o'yinlar</h1>
-            <p className="g-rise max-w-sm text-lg text-[#C9D5F2]" style={{ animationDelay: '.1s' }}>Darslar orasida miyangizni mashq qildiring. Rekordlaringiz shu brauzerda saqlanadi.</p>
-          </div>
-
-          <div role="group" aria-label="O'yin tanlash" className="mt-9 grid grid-cols-5 gap-x-1 gap-y-4 lg:grid-cols-10">
-            {GAMES.map((g, i) => {
-              const active = g.id === activeId;
-              return (
-                <button key={g.id} type="button" aria-pressed={active} onClick={() => setActiveId(g.id)} className="g-pick flex flex-col items-center rounded-xl pb-1 pt-1.5">
-                  <span className="g-star-in relative flex h-[60px] w-[60px] items-center justify-center sm:h-20 sm:w-20 lg:h-[92px] lg:w-[92px]" style={{ animationDelay: `${0.15 + i * 0.05}s` }}>
-                    <span className="g-star absolute inset-0" />
-                    <g.icon aria-hidden="true" className={`relative h-6 w-6 transition-colors duration-300 sm:h-8 sm:w-8 ${active ? 'text-[#101B3F]' : 'text-white'}`} strokeWidth={1.9} />
-                  </span>
-                  <span className={`mt-2.5 text-xs font-semibold leading-tight transition-colors duration-300 sm:text-sm xl:text-[15px] ${active ? 'text-[#F4B942]' : 'text-[#D5DFF7]'}`}>{g.name}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <section aria-label={game.name} className="mt-8 grid overflow-clip rounded-3xl lg:grid-cols-[320px_1fr]">
-            <div className="flex flex-col justify-between gap-5 bg-[#2443A8] p-6 sm:p-9">
-              <div key={game.id} className="g-rise">
-                <h2 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{game.name}</h2>
-                <p className="mt-3 text-lg leading-relaxed text-[#E3EAF6]">{game.rule}</p>
-              </div>
-              <p className="flex items-baseline gap-2 lg:block">
-                <span className="text-[#E3EAF6] lg:block">Rekordingiz</span>
-                {best > 0
-                  ? <span key={`${game.id}-${best}`} className="g-pop inline-block font-semibold text-[#F4B942]"><span className="text-3xl font-extrabold tabular-nums lg:text-5xl">{best}</span> {game.unit}</span>
-                  : <span className="text-xl font-bold">hali yo'q</span>}
-              </p>
-            </div>
-            <div key={game.id} className="relative flex min-h-[420px] min-w-0 flex-col items-center overflow-clip lg:min-h-[500px] bg-white p-5 text-[#101B3F] sm:p-9">
-              <game.Play save={save} />
-              <span aria-hidden="true" className="g-leaf is-left left-0" style={{ ...leaf, backgroundPosition: 'right center' }} />
-              <span aria-hidden="true" className="g-leaf is-right right-0" style={{ ...leaf, backgroundPosition: 'left center' }} />
-            </div>
-          </section>
-        </div>
+      <main className="min-h-[calc(100svh-4rem)] overflow-clip bg-[#101B4D] text-white">
+        {game
+          ? <Room key={game.id} game={game} best={records[game.id] ?? 0} origin={origin} save={save} onBack={back} onNext={(id, from) => open(id, from, true)} />
+          : <Lobby records={records} onOpen={open} />}
       </main>
     </div>
   );
