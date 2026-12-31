@@ -25,7 +25,7 @@ export function Login() {
   const { login, register, user } = useAuth();
   const navigate = useNavigate();
 
-  // Eshik ochilib bo'lgach, bosh sahifaga o'tadi
+  // Naqsh yonib bo'lgach, bosh sahifaga o'tadi
   useEffect(() => {
     if (!done) return;
     const id = window.setTimeout(() => navigate('/'), welcomeDelay());
@@ -66,9 +66,10 @@ export function Login() {
       title="Kirish"
       subtitle="Email va parolingizni kiriting."
       panelTitle="Qaytganingizdan xursandmiz"
-      panelText="Kurslaringiz, rekordlaringiz va sertifikatlaringiz shu eshik ortida."
-      progress={(isEmail(email) ? 0.5 : 0) + (password ? 0.5 : 0)}
-      initial={email}
+      panelText="Kurslaringiz, rekordlaringiz va naqshingiz sizni kutib turibdi."
+      seed={done ? user?.name : email.split('@')[0]}
+      typed={email.length + password.length}
+      lit={(isEmail(email) ? 4 : 0) + Math.min(4, password.length)}
       welcome={done ? `Xush kelibsiz${firstName ? `, ${firstName}` : ''}` : undefined}
     >
       <form onSubmit={handleSubmit} className="space-y-6">

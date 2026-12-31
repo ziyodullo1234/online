@@ -21,7 +21,7 @@ export function ForgotPassword() {
   const tooShort = newPassword.length < MIN_PASSWORD;
   const mismatch = newPassword !== confirmPassword;
 
-  const progress = { email: isEmail(email) ? 0.35 : 0, reset: 0.45 + (tooShort ? 0 : 0.25) + (tooShort || mismatch ? 0 : 0.3), done: 1.7 }[step];
+  const lit = { email: isEmail(email) ? 3 : 0, reset: 4 + (tooShort ? 0 : 2) + (tooShort || mismatch ? 0 : 2), done: 10 }[step];
 
   const fail = (message: string) => {
     setError(message);
@@ -64,7 +64,7 @@ export function ForgotPassword() {
   }[step];
 
   return (
-    <AuthLayout {...copy} panelTitle="Hammasi joyida turibdi" panelText="Yangi parol eshikni qayta ochadi, natijalaringiz o'chmagan." progress={progress} initial={email}>
+    <AuthLayout {...copy} panelTitle="Hammasi joyida turibdi" panelText="Faqat parol yangilanadi. Kurslaringiz va rekordlaringiz o'chmaydi." seed={email.split('@')[0]} typed={email.length + newPassword.length + confirmPassword.length} lit={lit}>
       {step === 'email' && (
         <form key="email" onSubmit={handleCheckEmail} className="space-y-6">
           {error && <FormError key={failures}>{error}</FormError>}

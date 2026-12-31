@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
 import { useAuth } from '../context/AuthContext';
@@ -39,7 +39,14 @@ const isPhone = (value: string) => {
   return digits.startsWith('998') ? digits.length === 12 : digits.length >= 9;
 };
 
+const STEPS = [
+  { title: 'Ismingiz nima?', subtitle: 'Yozavering, ismingizdan shaxsiy naqsh chiqadi.' },
+  { title: "Qanday bog'lanamiz?", subtitle: 'Hisobingizga shu email bilan kirasiz.' },
+  { title: "Parol o'ylab toping", subtitle: 'Oxirgi qadam, keyin ichkaridasiz.' },
+];
+
 export function Register() {
+  const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('+998 ');
@@ -50,24 +57,35 @@ export function Register() {
   const [error, setError] = useState<'taken' | 'failed' | null>(null);
   const [failures, setFailures] = useState(0);
   const [done, setDone] = useState(false);
-  const { register } = useAuth();
+  const formRef = useRef<HTMLFormElement>(null);
+  const moved = useRef(false);
+  const { register, checkEmailExists } = useAuth();
   const navigate = useNavigate();
 
   const tooShort = password.length < MIN_PASSWORD;
   const mismatch = password !== confirmPassword;
+  const ready = [name.trim().length > 1, isEmail(email), isPhone(phone), !tooShort, !tooShort && !mismatch];
 
-  const steps = [name.trim().length > 1, isEmail(email), isPhone(phone), !tooShort, !tooShort && !mismatch];
-
-  // Eshik ochilib bo'lgach, bosh sahifaga o'tadi
+  // Naqsh yonib bo'lgach, profilga o'tadi: naqsh o'sha yerda turadi
   useEffect(() => {
     if (!done) return;
-    const id = window.setTimeout(() => navigate('/'), welcomeDelay());
+    const id = window.setTimeout(() => navigate('/profile'), welcomeDelay());
     return () => window.clearTimeout(id);
   }, [done, navigate]);
+
+  // Qadam almashganda birinchi maydon tayyor turadi
+  useEffect(() => {
+    if (moved.current) formRef.current?.querySelector<HTMLInputElement>('input:not([hidden])')?.focus();
+  }, [step]);
 
   // Faqat oxiriga qo'shilganda guruhlanadi, o'rtasini tuzatganda kursor sakramaydi
   const handlePhone = (value: string) => setPhone(value.length > phone.length && value.startsWith(phone) ? formatPhone(value) : value);
 
+  const go = (next: number) => {
+    moved.current = true;
+    setSubmitted(false);
+    setStep(next);
+  };
   const fail = (reason: 'taken' | 'failed') => {
     setError(reason);
     setFailures((n) => n + 1);
@@ -78,9 +96,21 @@ export function Register() {
     if (isLoading || done) return;
     setSubmitted(true);
     setError(null);
-    const firstWrong = !isPhone(phone) ? 'phone' : tooShort ? 'password' : mismatch ? 'confirmPassword' : null;
-    if (firstWrong) {
-      document.getElementById(firstWrong)?.focus();
+    const wrong = [
+      !ready[0] && 'name',
+      !ready[1] ? 'email' : !ready[2] && 'phone',
+      tooShort ? 'password' : mismatch && 'confirmPassword',
+    ][step];
+    if (wrong) {
+      document.getElementById(wrong)?.focus();
+      return;
+    }
+    if (step === 1 && checkEmailExists(email)) {
+      fail('taken');
+      return;
+    }
+    if (step < 2) {
+      go(step + 1);
       return;
     }
 
@@ -88,10 +118,11 @@ export function Register() {
     setTimeout(() => {
       setIsLoading(false);
       try {
-        if (register(name, email, phone, password)) {
-          void notifyTelegram(name, email, phone); // javobi kutilmaydi, internet sekin bo'lsa ham kirish to'xtamaydi
+        if (register(name.trim(), email, phone, password)) {
+          void notifyTelegram(name.trim(), email, phone); // javobi kutilmaydi, internet sekin bo'lsa ham kirish to'xtamaydi
           setDone(true);
         } else {
+          go(1);
           fail('taken');
         }
       } catch (err) {
@@ -101,48 +132,83 @@ export function Register() {
     }, 500);
   };
 
+  const firstName = name.trim().split(/\s+/)[0];
+
   return (
     <AuthLayout
-      title="Ro'yxatdan o'tish"
-      subtitle="Bir daqiqada hisob oching."
-      panelTitle="Har bir qator eshikni ochadi"
-      panelText="Formani to'ldiring, ichkarida o'yinlar, profilingiz va tez orada ochiladigan kurslar bor."
-      progress={steps.filter(Boolean).length / steps.length}
-      initial={name}
-      welcome={done ? `Xush kelibsiz, ${name.trim().split(/\s+/)[0]}` : undefined}
+      title={step === 1 && firstName ? `${firstName}, qanday bog'lanamiz?` : STEPS[step].title}
+      subtitle={STEPS[step].subtitle}
+      panelTitle="Ismingizdan naqsh chiqadi"
+      panelText="U profilingizda turadi. O'yinlarda rekord qo'yib, har bir qatlamini o'zingiz bo'yaysiz."
+      seed={name}
+      typed={name.length + email.length + phone.length + password.length + confirmPassword.length}
+      lit={ready.filter(Boolean).length * 2}
+      above={
+        <div className="mb-5 flex min-h-12 items-center justify-between gap-4">
+          <p className="font-semibold text-[#56617F]">Ro'yxatdan o'tish<span className="sr-only">, {step + 1}-qadam, jami 3 ta</span></p>
+          <span aria-hidden="true" className="flex gap-2">
+            {STEPS.map((_, i) => <span key={i} className="h-3 rounded-full transition-all duration-500" style={{ width: i === step ? 44 : 12, background: i <= step ? '#2443A8' : '#CBD6EA' }} />)}
+          </span>
+        </div>
+      }
+      welcome={done ? `Xush kelibsiz, ${firstName}` : undefined}
     >
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <Field id="name" label="To'liq ism" autoComplete="name" value={name} onChange={setName} valid={steps[0]} required />
-        <Field id="email" label="Email" type="email" autoComplete="email" placeholder="ism@email.com" value={email} onChange={setEmail} valid={steps[1]} required />
-        <Field
-          id="phone" label="Telefon raqam" type="tel" autoComplete="tel" value={phone} onChange={handlePhone} valid={steps[2]} required
-          error={submitted && !steps[2] ? "Raqamni to'liq kiriting, masalan +998 90 123 45 67" : undefined}
-        />
-        <Field
-          id="password" label="Parol" type="password" autoComplete="new-password" value={password} onChange={setPassword} valid={steps[3]} minStars={MIN_PASSWORD} required
-          hint={`Kamida ${MIN_PASSWORD} ta belgi`}
-          error={submitted && tooShort ? `Parol kamida ${MIN_PASSWORD} ta belgidan iborat bo'lsin` : undefined}
-        />
-        <Field
-          id="confirmPassword" label="Parolni takrorlang" type="password" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} valid={steps[4]} required
-          hint={confirmPassword && !mismatch ? 'Parollar mos' : undefined}
-          error={mismatch && (submitted || confirmPassword.length >= password.length) && confirmPassword ? 'Parollar mos emas' : undefined}
-        />
+      <form ref={formRef} onSubmit={handleSubmit} noValidate>
+        <div key={step} className={`space-y-6 ${moved.current ? 'a-step' : ''}`}>
+          {step === 0 && (
+            <Field id="name" label="To'liq ism" big autoComplete="name" value={name} onChange={setName} valid={ready[0]} required
+              error={submitted && !ready[0] ? 'Ismingizni yozing' : undefined}
+            />
+          )}
+          {step === 1 && (
+            <>
+              <Field id="email" label="Email" type="email" autoComplete="email" placeholder="ism@email.com" value={email} onChange={(v) => { setEmail(v); setError(null); }} valid={ready[1]} required
+                error={submitted && !ready[1] ? "Emailni to'liq kiriting, masalan ism@email.com" : undefined}
+              />
+              <Field id="phone" label="Telefon raqam" type="tel" autoComplete="tel" value={phone} onChange={handlePhone} valid={ready[2]} required
+                error={submitted && !ready[2] ? "Raqamni to'liq kiriting, masalan +998 90 123 45 67" : undefined}
+              />
+            </>
+          )}
+          {step === 2 && (
+            <>
+              {/* Brauzer parolni qaysi email uchun saqlashni shundan biladi */}
+              <input hidden readOnly autoComplete="username" value={email} />
+              <Field
+                id="password" label="Parol" type="password" autoComplete="new-password" value={password} onChange={setPassword} valid={ready[3]} minStars={MIN_PASSWORD} required
+                hint={`Kamida ${MIN_PASSWORD} ta belgi`}
+                error={submitted && tooShort ? `Parol kamida ${MIN_PASSWORD} ta belgidan iborat bo'lsin` : undefined}
+              />
+              <Field
+                id="confirmPassword" label="Parolni takrorlang" type="password" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} valid={ready[4]} required
+                hint={confirmPassword && !mismatch ? 'Parollar mos' : undefined}
+                error={mismatch && (submitted || (confirmPassword && confirmPassword.length >= password.length)) ? 'Parollar mos emas' : undefined}
+              />
+            </>
+          )}
+        </div>
         {error && (
-          <FormError key={failures}>
-            {error === 'taken'
-              ? <>Bu email allaqachon ro'yxatdan o'tgan. <Link to="/login" className="underline underline-offset-4">Hisobingizga kiring</Link></>
-              : "Ro'yxatdan o'tib bo'lmadi. Qayta urinib ko'ring."}
-          </FormError>
+          <div className="mt-6">
+            <FormError key={failures}>
+              {error === 'taken'
+                ? <>Bu email allaqachon ro'yxatdan o'tgan. <Link to="/login" className="underline underline-offset-4">Hisobingizga kiring</Link></>
+                : "Ro'yxatdan o'tib bo'lmadi. Qayta urinib ko'ring."}
+            </FormError>
+          </div>
         )}
-        <SubmitButton loading={isLoading} loadingText="Yuborilmoqda...">Ro'yxatdan o'tish</SubmitButton>
+        <div className="mt-8 flex gap-3">
+          {step > 0 && <button type="button" onClick={() => { setError(null); go(step - 1); }} className="h-16 shrink-0 rounded-full bg-[#E3EAF6] px-6 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA] sm:px-8">Orqaga</button>}
+          <SubmitButton loading={isLoading} loadingText="Yuborilmoqda...">{step < 2 ? 'Davom etish' : 'Hisob ochish'}</SubmitButton>
+        </div>
       </form>
 
-      <p className="mt-5 text-center text-[15px] leading-relaxed text-[#56617F]">
-        Ro'yxatdan o'tish orqali <Link to="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#101B3F]">foydalanish shartlari</Link> va{' '}
-        <Link to="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#101B3F]">maxfiylik siyosatiga</Link> rozilik bildirasiz.
-      </p>
-      <p className="mt-7 text-center text-lg text-[#56617F]">
+      {step === 2 && (
+        <p className="mt-5 text-center text-[15px] leading-relaxed text-[#56617F]">
+          Hisob ochish orqali <Link to="/terms" target="_blank" className="underline underline-offset-2 hover:text-[#101B3F]">foydalanish shartlari</Link> va{' '}
+          <Link to="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#101B3F]">maxfiylik siyosatiga</Link> rozilik bildirasiz.
+        </p>
+      )}
+      <p className="mt-8 text-center text-lg text-[#56617F]">
         Hisobingiz bormi? <Link to="/login" className="font-semibold text-[#2443A8] underline underline-offset-4">Kiring</Link>
       </p>
     </AuthLayout>
