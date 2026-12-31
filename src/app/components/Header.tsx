@@ -111,7 +111,7 @@ export function Header() {
         onFocus={() => setVisible(true)}
         className="site-header fixed inset-x-0 top-0 z-50 bg-[#101B4D] text-white"
         style={{
-          transform: visible || menuOpen ? 'none' : 'translateY(-110%)',
+          transform: visible || menuOpen ? 'none' : 'translateY(-150%)',
           boxShadow: scrolled && !menuOpen ? '0 16px 40px -20px rgba(8, 14, 45, .8)' : 'none',
         }}
       >
@@ -146,7 +146,7 @@ export function Header() {
                 data-to={l.to}
                 aria-current={l.active ? 'page' : undefined}
                 onMouseEnter={() => setHovered(l.to)}
-                className={`relative flex items-center px-5 pt-3 font-semibold transition-colors duration-300 lg:px-7 ${target === l.to ? 'text-white' : 'text-[#C9D5F2]'}`}
+                className={`whitespace-nowrap relative flex items-center px-5 pt-3 font-semibold transition-colors duration-300 lg:px-7 ${target === l.to ? 'text-white' : 'text-[#C9D5F2]'}`}
               >
                 {l.label}
               </Link>

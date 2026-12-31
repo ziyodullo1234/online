@@ -201,7 +201,7 @@ function useDoorTour(count: number) {
   return { open, hold, release };
 }
 
-function Logo({ direction, className }: { direction: Direction; className: string }) {
+export function Logo({ direction, className }: { direction: Direction; className: string }) {
   return direction.logo
     ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}><path d={LOGOS[direction.logo]} /></svg>
     : <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}><text x="12" y="18" textAnchor="middle" fontSize="18" fontWeight="800" letterSpacing="-1">{direction.glyph}</text></svg>;
@@ -255,7 +255,7 @@ function Door({ direction, order, open, light, onHold, onRelease }: { direction:
             {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
           </span>
         </span>
-        <span className="s-join mt-3 flex h-12 items-center justify-center rounded-full bg-[#F4B942] px-2 font-bold text-[#101B3F]">Ertaroq yozilish</span>
+        <span className="s-join mt-3 flex h-12 items-center justify-center rounded-full bg-[#F4B942] whitespace-nowrap px-1 text-[clamp(14px,4.2vw,16px)] font-bold text-[#101B3F]">Ertaroq yozilish</span>
       </span>
     </Link>
   );
