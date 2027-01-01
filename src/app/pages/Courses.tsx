@@ -55,8 +55,6 @@ export const DIRECTIONS: Direction[] = [
   { id: 'ingliz-tili', name: 'Ingliz tili', about: 'Noldan boshlab', detail: "Gapirish, tushunish va yozish. Dasturlash hujjatlarini ham asl tilida o'qiysiz.", glyph: 'Aa', room: '#F4B942', ink: '#101B3F', front: '#F4B942' },
 ];
 
-// Eshiklar shu tartibda navbat bilan ochiladi: yonma-yon emas, devor bo'ylab sakrab
-const TOUR = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
 
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,35 +121,6 @@ const soonStyles = `
 @keyframes s-pulse { 0% { transform: scale(.8); opacity: .5; } 60%, 100% { transform: scale(1.7); opacity: 0; } }
 `;
 
-/** Eshiklar navbat bilan o'zi ochilib yopiladi. Odam birortasiga tegsa, navbat to'xtab turadi. */
-function useDoorTour(count: number) {
-  const [open, setOpen] = useState<number | null>(null);
-  const [held, setHeld] = useState(false);
-
-  useEffect(() => {
-    if (held || prefersReducedMotion()) return;
-    const tour = TOUR.filter((i) => i < count);
-    let step = 0;
-    let closing = 0;
-    const next = () => {
-      setOpen(tour[step % tour.length]);
-      step += 1;
-      closing = window.setTimeout(() => setOpen(null), 2100);
-    };
-    const first = window.setTimeout(next, 1700);
-    const loop = window.setInterval(next, 2700);
-    return () => {
-      window.clearTimeout(first);
-      window.clearTimeout(closing);
-      window.clearInterval(loop);
-    };
-  }, [held, count]);
-
-  const hold = (index: number) => { setHeld(true); setOpen(index); };
-  const release = () => { setHeld(false); setOpen(null); };
-  return { open, hold, release };
-}
-
 export function Logo({ direction, className }: { direction: Direction; className: string }) {
   return direction.logo
     ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}><path d={LOGOS[direction.logo]} /></svg>
@@ -182,38 +151,6 @@ function Arch({ direction, className }: { direction: Direction; className: strin
   );
 }
 
-function Door({ direction, order, open, light, onHold, onRelease }: { direction: Direction; order: number; open: boolean; light: boolean; onHold: () => void; onRelease: () => void }) {
-  const { id, name, about, room, ink } = direction;
-  const { link, isOpen } = useCatalog();
-  const ready = isOpen(id);
-  return (
-    <Link
-      to={link(id)}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHold(); }}
-      onPointerLeave={(e) => { if (e.pointerType === 'mouse') onRelease(); }}
-      onFocus={onHold}
-      onBlur={onRelease}
-      aria-label={`${name}: ${about}. ${ready ? "Darslarni ko'rish" : 'Tez orada. Ertaroq yozilish'}`}
-      className={`s-door relative block w-full rounded-2xl text-center ${open ? 'is-open z-10' : ''} ${light ? 'is-light' : ''}`}
-      style={{ '--room': room, '--ink': ink, animationDelay: `${0.35 + order * 0.06}s` } as CSSProperties}
-    >
-      <span aria-hidden="true" className="s-glow" />
-      <Arch direction={direction} className="h-[210px] sm:h-[250px] xl:h-[236px]" />
-      <span aria-hidden="true" className="relative block pt-3.5">
-        <span className="block text-xl font-extrabold leading-tight tracking-tight sm:text-2xl">{name}</span>
-        <span className={`mt-1 block text-[15px] leading-snug ${light ? 'text-[#56617F]' : 'text-[#C9D5F2]'}`}>{about}</span>
-        <span className={`mt-1.5 inline-flex items-center gap-1.5 text-[15px] font-semibold ${light ? 'text-[#101B3F]' : 'text-[#F4B942]'}`}>
-          {ready ? 'Ochiq' : 'Tez orada'}
-          {!ready && <span className="flex gap-[3px] pt-1">
-            {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
-          </span>}
-        </span>
-        <span className="s-join mt-3 flex h-12 items-center justify-center rounded-full bg-[#F4B942] whitespace-nowrap px-1 text-[clamp(14px,4.2vw,16px)] font-bold text-[#101B3F]">{ready ? "Darslarni ko'rish" : 'Ertaroq yozilish'}</span>
-      </span>
-    </Link>
-  );
-}
-
 const ArchShape = () => (
   <svg width="0" height="0" className="absolute" aria-hidden="true">
     <clipPath id="s-arch-shape" clipPathUnits="objectBoundingBox">
@@ -231,22 +168,6 @@ export function CourseGate({ direction, open }: { direction: Direction; open: bo
       <div className={`s-door relative ${open ? 'is-open' : ''}`} style={{ '--room': direction.room, '--ink': direction.ink } as CSSProperties}>
         <span aria-hidden="true" className="s-glow" />
         <Arch direction={direction} className="h-[190px] sm:h-[250px] lg:h-[300px]" />
-      </div>
-    </>
-  );
-}
-
-/** Yopiq eshiklar devori. Bosh sahifa ham shuni ishlatadi. */
-export function CourseDoors({ items, light = false }: { items: Direction[]; light?: boolean }) {
-  const { open, hold, release } = useDoorTour(items.length);
-  return (
-    <>
-      <style>{soonStyles}</style>
-      <ArchShape />
-      <div className="grid grid-cols-2 items-start gap-x-4 gap-y-10 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-6">
-        {items.map((d, i) => (
-          <Door key={d.name} direction={d} order={i} light={light} open={open === i} onHold={() => hold(i)} onRelease={release} />
-        ))}
       </div>
     </>
   );

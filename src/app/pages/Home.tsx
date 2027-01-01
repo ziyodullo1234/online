@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { CSSProperties, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
-  Brain, Calculator, Keyboard, LayoutGrid, ListOrdered, MousePointerClick, Palette, Shuffle, Target, Zap,
+  ArrowLeft, ArrowRight, Brain, Calculator, Keyboard, LayoutGrid, ListOrdered, MousePointerClick, Palette, Shuffle, Target, Zap,
 } from 'lucide-react';
+import { drawCertificate, formatDate, H, RINGS, W } from '../components/certificateImage';
 import { Header } from '../components/Header';
+import { makeLayers, starShape } from '../components/rosette';
 import { useAuth } from '../context/AuthContext';
-import { CourseDoors, DIRECTIONS, Logo, PHONE } from './Courses';
+import { useCatalog } from '../context/CatalogContext';
+import { Direction, DIRECTIONS, Logo, PHONE } from './Courses';
 import '../styles/premium.css';
 
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
 const TEL = `tel:${PHONE.replace(/\s/g, '')}`;
 const WRAP = 'mx-auto w-full max-w-[1360px] px-5 sm:px-10 2xl:max-w-[1600px]';
-// Bosh sahifada ko'rinadigan eshiklar. Nomlar Courses.tsx dagi ro'yxatdan olinadi.
-const HOME_DOORS = ['React', 'Django', 'Flutter', 'Python', 'Excel', 'Ingliz tili'];
-const doors = DIRECTIONS.filter((d) => HOME_DOORS.includes(d.name));
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const starPoints = (r: number, c: number) =>
@@ -28,10 +28,12 @@ const tiles = (fill: string, hole: string) => {
 };
 const LEAF = tiles('#2443A8', '#1A2A6B');
 const GAME_WALL = tiles('#1BADA9', '#17A3A0');
+const PATH_WALL = tiles('#14215A', '#101B4D');
+const ROOM_WALL = tiles('#E6EDF9', '#F4F7FB');
 
 const homeStyles = `
 .h-star { clip-path: ${STAR}; }
-.h-hero { height: 280vh; height: 280svh; margin-top: -4rem; }
+.h-hero { height: 230vh; height: 230svh; margin-top: -4rem; }
 .h-stage { height: 100vh; height: 100svh; }
 /* Past ekran (yonboshlagan telefon) va kamaytirilgan harakat: sahna qotib turmaydi, eshik joyida ochiq turadi */
 .h-hero.is-flat { height: auto; }
@@ -52,6 +54,42 @@ const homeStyles = `
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
 }
 .h-cta:hover::after { transform: translateX(120%) skewX(-20deg); transition: transform .8s ${EASE}; }
+/* Xona o'rtasidagi naqsh: halqalar qarama-qarshi aylanadi */
+.h-ring { position: absolute; inset: var(--in); clip-path: ${STAR}; }
+
+/* Kurslar yo'lagi: o'rtaga yaqinlashgan eshik ochiladi */
+.h-row { scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; padding-inline: calc(50% - var(--door) / 2); --door: min(70vw, 300px); }
+.h-row::-webkit-scrollbar { display: none; }
+.h-item { flex: 0 0 var(--door); scroll-snap-align: center; }
+.h-door { --open: .2; display: block; }
+.h-arch { clip-path: url(#h-arch-shape); }
+.h-frame { background: #14235C; }
+.h-room { perspective: 900px; background: var(--room); color: var(--ink); }
+.h-side { position: absolute; top: 0; bottom: 0; width: 50.3%; background-color: #1A2A6B; background-image: ${LEAF}; background-size: 76px 76px; backface-visibility: hidden; }
+.h-side.is-left { left: 0; transform-origin: left; background-position: right center; box-shadow: inset -2px 0 0 #F4B942; transform: rotateY(calc(var(--open) * -86deg)); }
+.h-side.is-right { right: 0; transform-origin: right; background-position: left center; box-shadow: inset 2px 0 0 #F4B942; transform: rotateY(calc(var(--open) * 86deg)); }
+.h-burst { background: var(--ink); opacity: .14; transform: rotate(calc(var(--open) * 90deg)) scale(calc(.5 + var(--open) * .5)); }
+.h-sign { transform: scale(calc(.6 + var(--open) * .4)); }
+.h-door small { opacity: calc((var(--open) - .55) * 2.5); }
+.h-item { transform: translateY(calc((1 - var(--near, 0)) * 26px)) scale(calc(.9 + var(--near, 0) * .1)); }
+@media (hover: hover) {
+  .h-item:hover .h-door { --open: 1 !important; }
+  .h-side, .h-burst, .h-sign { transition: transform .5s ${EASE}; }
+  .h-more { transition: background-color .3s ease, color .3s ease; }
+  .h-door:hover .h-more { background: #14235C; color: #fff; }
+}
+
+@media (min-width: 1024px) { .h-path { background-image: ${PATH_WALL}; background-size: 104px 104px; background-position: center top; } }
+/* Ismdan chiqqan naqsh to'ldirilib, oxirida sertifikat muhriga aylanadi */
+.h-paper { aspect-ratio: ${W} / ${H}; transform: perspective(1600px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s ${EASE}; }
+.h-sheet { opacity: 0; transform: scale(.9) rotate(-4deg); transition: opacity .5s ease, transform 1.1s ${EASE}; box-shadow: 0 50px 90px -40px #050A24; }
+.h-paper.is-done .h-sheet { opacity: 1; transform: none; transition-delay: .15s; }
+/* Muhrning chizmadagi o'rni: markazi (944, 430), eni 424 */
+.h-seal { position: absolute; width: ${((424 / W) * 100).toFixed(3)}%; left: ${(((944 - 212) / W) * 100).toFixed(3)}%; top: ${(((430 - 212) / H) * 100).toFixed(3)}%; transform: translate(${(((W / 2 - 944) / 424) * 100).toFixed(2)}%, ${(((H / 2 - 430) / 424) * 100).toFixed(2)}%) scale(2.15); transition: transform 1.2s ${EASE}; }
+.h-paper.is-done .h-seal { transform: none; }
+.h-layer-star { transform-box: view-box; transform-origin: 50% 50%; transform: rotate(var(--turn)) scale(1); transition: transform 1.2s ${EASE}, opacity .5s ease; }
+.h-layer-star.is-off { transform: rotate(calc(var(--turn) + 45deg)) scale(1); opacity: .09; }
+.h-name:focus-visible { outline: none !important; border-color: #F4B942; }
 /* Telefonda o'yinlar 3-4-3 bo'lib teriladi */
 @media (max-width: 639px) {
   .h-games > li { width: 25%; }
@@ -62,13 +100,14 @@ const homeStyles = `
 .h-game:hover .h-star, .h-game:focus-visible .h-star { transform: rotate(90deg) scale(1.08); background: #F4B942; }
 .h-game svg { transition: color .35s ease; }
 .h-game:hover svg, .h-game:focus-visible svg { color: #101B3F; }
-.petal { transition: transform 1s ${EASE}, opacity .6s ease; }
 
 @media (prefers-reduced-motion: no-preference) {
   .h-word > span { animation: h-word 1.1s ${EASE} backwards; }
+  .h-ring { animation: h-turn 70s linear infinite; }
+  .h-ring:nth-child(even) { animation-direction: reverse; animation-duration: 46s; }
+  .h-row.is-in .h-door { animation: h-rise 1.1s ${EASE} backwards; }
+  .h-row:not(.is-in) .h-door { opacity: 0; }
   .h-fade { animation: h-fade 1s ${EASE} backwards; }
-  .h-reveal { opacity: 0; transform: translateY(36px); }
-  .h-reveal.is-in { opacity: 1; transform: none; transition: opacity .9s ${EASE}, transform .9s ${EASE}; }
   .h-games .h-game { opacity: 0; }
   .h-games.is-in .h-game { opacity: 1; animation: h-spin-in .9s ${EASE} backwards; }
   @supports (animation-timeline: view()) {
@@ -76,9 +115,11 @@ const homeStyles = `
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .petal, .h-game .h-star, .h-cta::after { transition: none !important; }
+  .h-game .h-star, .h-cta::after, .h-side, .h-burst, .h-sign, .h-paper, .h-sheet, .h-seal, .h-layer-star { transition: none !important; }
 }
 @keyframes h-word { from { transform: translateY(110%) rotate(4deg); } }
+@keyframes h-turn { to { transform: rotate(360deg); } }
+@keyframes h-rise { from { opacity: 0; transform: translateY(90px); } }
 @keyframes h-fade { from { opacity: 0; transform: translateY(24px); } }
 @keyframes h-spin-in { from { opacity: 0; transform: scale(.3) rotate(-120deg); } }
 @keyframes arch-grow { from { transform: scaleX(.55) translateY(30%); } to { transform: none; } }
@@ -289,25 +330,33 @@ function useGateScene() {
   return { heroRef, stageRef, canvasRef, copyRef, slotRef, frameRef, roomRef, leavesRef, coreRef };
 }
 
+const CORE = [['#3158CC', -46], ['#F4F7FB', -22], ['#17A3A0', -8], ['#14235C', 16]] as const;
+
 function Hero({ onShowCourses }: { onShowCourses: () => void }) {
   const { user } = useAuth();
+  const { isOpen, lessons } = useCatalog();
   const scene = useGateScene();
+  // O'qiyotgan odamga birinchi tugma to'g'ri darsiga olib boradi
+  const mine = user?.enrollments.filter((e) => e.status === 'active' && isOpen(e.course_id)) ?? [];
+  const current = mine.find((e) => lessons(e.course_id).some((l) => !user?.completed.includes(l.id))) ?? mine[0];
+  const main = "h-cta flex h-14 items-center rounded-full bg-[#F4B942] whitespace-nowrap px-[3vw] text-[clamp(13px,4vw,17px)] font-bold text-[#101B3F] sm:px-8 sm:text-lg";
 
   return (
     <section ref={scene.heroRef} className="h-hero relative bg-[#101B4D]">
       <div ref={scene.stageRef} className="h-stage sticky top-0 flex flex-col overflow-hidden text-white">
         <canvas ref={scene.canvasRef} aria-hidden="true" className="h-layer h-full w-full" />
         <div ref={scene.frameRef} aria-hidden="true" className="h-layer bg-[#3158CC]" style={{ clipPath: 'inset(100%)' }} />
-        <div ref={scene.roomRef} aria-hidden="true" className="h-layer bg-[#F4F7FB] text-[#101B3F]" style={{ clipPath: 'inset(100%)' }}>
+        <div ref={scene.roomRef} aria-hidden="true" className="h-layer bg-[#F4F7FB] text-[#101B3F]" style={{ clipPath: 'inset(100%)', backgroundImage: ROOM_WALL, backgroundSize: '120px 120px', backgroundPosition: 'center' }}>
           {DIRECTIONS.map((d) => (
             <span key={d.id} className="h-orbit">
               <span className="h-star flex h-full w-full items-center justify-center" style={{ background: d.room, color: d.ink }}><Logo direction={d} className="h-9 w-9" /></span>
             </span>
           ))}
           <div ref={scene.coreRef} className="absolute left-0 top-0 flex h-[400px] w-[400px] flex-col items-center justify-center">
-            <span className="h-star absolute inset-0 bg-[#F4B942]" />
-            <span className="relative text-[150px] font-extrabold leading-none tracking-[-0.05em]">{DIRECTIONS.length}</span>
-            <span className="relative text-[40px] font-bold leading-tight">ta yangi kurs</span>
+            {CORE.map(([color, inset]) => <span key={inset} className="h-ring" style={{ background: color, '--in': `${inset}px` } as CSSProperties} />)}
+            <span className="h-star absolute inset-[38px] bg-[#F4B942]" />
+            <span className="relative text-[118px] font-extrabold leading-none tracking-[-0.05em]">{DIRECTIONS.length}</span>
+            <span className="relative text-[32px] font-bold leading-tight">ta yangi kurs</span>
           </div>
           <div ref={scene.leavesRef} className="h-leaves">
             <span className="h-leaf is-left"><span className="h-knob right-3" /></span>
@@ -325,7 +374,9 @@ function Hero({ onShowCourses }: { onShowCourses: () => void }) {
             Dasturlash, dizayn, Excel va ingliz tili o'zbek tilida.
           </p>
           <div className="h-fade mt-6 flex justify-center gap-2.5 sm:gap-3" style={{ animationDelay: '.65s' }}>
-            <button type="button" onClick={onShowCourses} className="h-cta flex h-14 items-center rounded-full bg-[#F4B942] whitespace-nowrap px-[3vw] text-[clamp(13px,4vw,17px)] font-bold text-[#101B3F] sm:px-8 sm:text-lg">Kurslarni ko'rish</button>
+            {current
+              ? <Link to={`/course/${current.course_id}`} className={main}>Darsni davom ettirish</Link>
+              : <button type="button" onClick={onShowCourses} className={main}>Kurslarni ko'rish</button>}
             <Link to={user ? '/profile' : '/register'} className="flex h-14 items-center rounded-full border border-[#8FA5E6] bg-[#101B4D] whitespace-nowrap px-[3vw] text-[clamp(13px,4vw,17px)] font-bold transition-colors duration-300 hover:border-white hover:bg-white hover:text-[#101B3F] sm:px-8 sm:text-lg">{user ? 'Profilim' : "Ro'yxatdan o'tish"}</Link>
           </div>
         </div>
@@ -390,76 +441,206 @@ function GamesBand() {
   );
 }
 
-/* ---------- Skroll bilan yig'iladigan yulduz ---------- */
+/* ---------- Kurslar yo'lagi ---------- */
+
+function Corridor() {
+  const { link, isOpen } = useCatalog();
+  const rowRef = useRef<HTMLUListElement>(null);
+  const [inView, setInView] = useState(false);
+  const [edge, setEdge] = useState<'start' | 'end' | null>('start');
+  // Keng ekranda yo'lak uchinchi eshikdan boshlanadi, shunda ikki tomoni ham to'la turadi
+  const [start] = useState(() => Math.min(2, Math.floor(window.innerWidth / 2 / 300)));
+  // Kirish mumkin bo'lgan kurslar birinchi ko'rinadigan joyda turadi
+  const items = useMemo(() => {
+    const rest = DIRECTIONS.filter((d) => !isOpen(d.id));
+    rest.splice(start, 0, ...DIRECTIONS.filter((d) => isOpen(d.id)));
+    return rest;
+  }, [isOpen, start]);
+
+  useEffect(() => {
+    const row = rowRef.current!;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const box = row.getBoundingClientRect();
+      const middle = box.left + box.width / 2;
+      for (const item of Array.from(row.children) as HTMLElement[]) {
+        const width = item.offsetWidth;
+        const x = box.left + item.offsetLeft - row.scrollLeft + width / 2;
+        const near = smooth(clamp(1.25 - Math.abs(x - middle) / width));
+        item.style.setProperty('--near', near.toFixed(3));
+        (item.firstElementChild as HTMLElement).style.setProperty('--open', (0.2 + near * 0.8).toFixed(3));
+      }
+      setEdge(row.scrollLeft < 8 ? 'start' : row.scrollLeft > row.scrollWidth - row.clientWidth - 8 ? 'end' : null);
+    };
+    const soon = () => { frame ||= requestAnimationFrame(measure); };
+    const first = row.children[start] as HTMLElement;
+    row.scrollLeft = first.offsetLeft + first.offsetWidth / 2 - row.clientWidth / 2;
+    measure();
+    row.addEventListener('scroll', soon, { passive: true });
+    const resize = new ResizeObserver(soon);
+    resize.observe(row);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setInView(true);
+      observer.disconnect();
+    }, { threshold: 0.15 });
+    observer.observe(row);
+    return () => {
+      cancelAnimationFrame(frame);
+      row.removeEventListener('scroll', soon);
+      resize.disconnect();
+      observer.disconnect();
+    };
+  }, [start]);
+
+  const move = (way: number) => {
+    const row = rowRef.current!;
+    const [a, b] = Array.from(row.children) as HTMLElement[];
+    row.scrollBy({ left: way * (b.offsetLeft - a.offsetLeft), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
+  const arrow = 'flex h-14 w-14 items-center justify-center rounded-full bg-[#14235C] text-white transition-colors duration-300 hover:bg-[#3158CC] disabled:bg-[#DCE5F5] disabled:text-[#8C99B8]';
+
+  return (
+    <>
+      <div className={`${WRAP} flex flex-wrap items-end justify-between gap-x-8 gap-y-5`}>
+        <div>
+          <h2 id="courses-title" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Eshigingizni tanlang</h2>
+          <Link to="/courses" className="mt-3 inline-block py-2 text-lg font-semibold text-[#2443A8] underline decoration-2 underline-offset-[6px] transition-all duration-300 hover:text-[#101B3F] hover:underline-offset-[10px]">Barcha {DIRECTIONS.length} ta kursni ko'rish</Link>
+        </div>
+        <div className="hidden gap-2 sm:flex">
+          <button type="button" aria-label="Oldingi kurs" disabled={edge === 'start'} onClick={() => move(-1)} className={arrow}><ArrowLeft aria-hidden="true" className="h-6 w-6" /></button>
+          <button type="button" aria-label="Keyingi kurs" disabled={edge === 'end'} onClick={() => move(1)} className={arrow}><ArrowRight aria-hidden="true" className="h-6 w-6" /></button>
+        </div>
+      </div>
+      <svg width="0" height="0" className="absolute" aria-hidden="true">
+        <clipPath id="h-arch-shape" clipPathUnits="objectBoundingBox"><path d="M0 1V.36C0 .2 .27 .13 .5 0C.73 .13 1 .2 1 .36V1Z" /></clipPath>
+      </svg>
+      <ul ref={rowRef} className={`h-row relative mt-8 flex gap-4 overflow-x-auto pb-6 pt-2 sm:mt-10 sm:gap-7 ${inView ? 'is-in' : ''}`}>
+        {items.map((d, i) => <CorridorDoor key={d.id} direction={d} to={link(d.id)} ready={isOpen(d.id)} order={i} />)}
+      </ul>
+    </>
+  );
+}
+
+function CorridorDoor({ direction: d, to, ready, order }: { direction: Direction; to: string; ready: boolean; order: number }) {
+  return (
+    <li className="h-item">
+      <Link to={to} aria-label={`${d.name}: ${d.about}. ${ready ? "Darslarni ko'rish" : 'Tez orada. Ertaroq yozilish'}`} className="h-door rounded-3xl text-center" style={{ '--room': d.room, '--ink': d.ink, animationDelay: `${Math.min(order, 5) * 0.07}s` } as CSSProperties}>
+        <span aria-hidden="true" className="h-arch h-frame block h-[370px] px-2.5 pt-3.5 sm:h-[420px]">
+          <span className="h-arch h-room relative block h-full overflow-hidden">
+            <span className="absolute inset-x-0 top-[24%] flex flex-col items-center">
+              <span className="relative flex h-44 w-44 items-center justify-center sm:h-48 sm:w-48">
+                <span className="h-star h-burst absolute inset-0" />
+                <span className="h-sign relative"><Logo direction={d} className="h-20 w-20" /></span>
+              </span>
+              <small className="mt-3 px-6 text-lg font-bold leading-snug">{d.about}</small>
+            </span>
+            <span className="h-side is-left" />
+            <span className="h-side is-right" />
+          </span>
+        </span>
+        <span className="mt-4 block text-3xl font-extrabold tracking-[-0.03em]">{d.name}</span>
+        <span className="h-more mx-auto mt-3 flex h-12 w-fit items-center rounded-full bg-[#F4B942] px-7 text-base font-bold">{ready ? "Darslarni ko'rish" : 'Ertaroq yozilish'}</span>
+      </Link>
+    </li>
+  );
+}
+
+/* ---------- Ismdan chiqqan naqsh: qadamlar bilan to'ladi va sertifikat muhriga aylanadi ---------- */
 
 const STEPS = [
-  { title: "O'z vaqtingizda o'qing", text: 'Darslar istalgan vaqtda, telefon yoki kompyuterdan ochiladi.' },
-  { title: 'Mentordan yordam oling', text: "Tushunmagan joyingizni so'raysiz va jonli javob olasiz." },
-  { title: 'Amalda mustahkamlang', text: 'Har bir mavzuni amaliy loyiha bilan yakunlaysiz.' },
-  { title: "Sertifikatni qo'lga kiriting", text: 'Kurs tugagach, bilimingizni tasdiqlovchi hujjat beriladi.' },
+  { title: 'Kursga yozilasiz', text: "Kursni tanlab, ism va telefoningizni qoldirasiz. Arizangiz tasdiqlanishi bilan darslar ochiladi." },
+  { title: "O'z vaqtingizda o'qiysiz", text: 'Darslar istalgan vaqtda, telefon yoki kompyuterdan ochiladi.' },
+  { title: "Darslarni birma-bir yopasiz", text: "Tugatgan darsingiz belgilanadi. Qayerda to'xtaganingizni profilingiz eslab turadi." },
+  { title: 'Sertifikatni olasiz', text: "Hamma dars tugagach, ismingiz yozilgan sertifikatni PDF yoki rasm qilib yuklab olasiz." },
 ];
-const PETAL_COLORS = ['#F4B942', '#3158CC', '#17A3A0', '#5E82EA'];
+// Har bir qadamda nechta qatlam ko'rinadi: ichkaridan tashqariga
+const SHOWN = [3, 6, 10, 10];
 
-const PETALS = Array.from({ length: 8 }, (_, k) => {
-  const point = (deg: number, r: number) => {
-    const a = ((deg - 90) * Math.PI) / 180;
-    return `${(r * Math.cos(a)).toFixed(2)},${(r * Math.sin(a)).toFixed(2)}`;
-  };
-  const angle = k * 45 + 22.5;
-  const rad = ((angle - 90) * Math.PI) / 180;
-  return {
-    points: [point(angle, 7), point(angle - 22.5, 76.54), point(angle, 100), point(angle + 22.5, 76.54)].join(' '),
-    out: `translate(${(Math.cos(rad) * 34).toFixed(1)}px, ${(Math.sin(rad) * 34).toFixed(1)}px) scale(.82)`,
-  };
-});
+function Pattern({ name, step }: { name: string; step: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const layers = useMemo(() => makeLayers(name), [name]);
+  const initials = name.trim().split(/\s+/).map((n) => n[0] ?? '').slice(0, 2).join('').toUpperCase();
 
-function ProgressStar({ step, className }: { step: number; className: string }) {
-  const filled = (step + 1) * 2;
+  useEffect(() => {
+    let stale = false;
+    void Promise.allSettled([500, 700, 800].map((w) => document.fonts.load(`${w} 32px Onest`))).then(() => {
+      if (stale || !canvasRef.current) return;
+      drawCertificate(canvasRef.current, { name, course: DIRECTIONS[0].name, about: DIRECTIONS[0].about, instructor: '', date: formatDate(new Date().toISOString()), badge: 'Namuna' });
+    });
+    return () => { stale = true; };
+  }, [name]);
+
+  const tilt = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--ry', `${(((e.clientX - box.left) / box.width - 0.5) * 10).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty('--rx', `${((0.5 - (e.clientY - box.top) / box.height) * 7).toFixed(2)}deg`);
+  };
+  const settle = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.currentTarget.style.removeProperty('--ry');
+    e.currentTarget.style.removeProperty('--rx');
+  };
+
   return (
-    <svg viewBox="-140 -140 280 280" className={className} aria-hidden="true">
-      {PETALS.map((petal, k) => {
-        const on = k < filled;
-        return (
-          <polygon
-            key={k}
-            points={petal.points}
-            className="petal"
-            fill={PETAL_COLORS[Math.floor(k / 2)]}
-            style={{ transform: on ? 'none' : petal.out, opacity: on ? 1 : 0.16, transitionDelay: on ? `${(k % 2) * 90}ms` : '0ms' }}
-          />
-        );
-      })}
-    </svg>
+    <div role="img" aria-label={`${name} ismidan chiqqan naqsh va sertifikat namunasi`} onPointerMove={tilt} onPointerLeave={settle} className={`h-paper relative w-full ${step === STEPS.length - 1 ? 'is-done' : ''}`}>
+      <canvas ref={canvasRef} width={W * 2} height={H * 2} className="h-sheet absolute inset-0 h-full w-full rounded-lg sm:rounded-xl" />
+      <svg viewBox="0 0 400 400" className="h-seal overflow-visible">
+        {layers.map((layer, i) => {
+          const color = RINGS[i % RINGS.length];
+          return (
+            <g key={i} className={`h-layer-star ${layers.length - i > SHOWN[step] ? 'is-off' : ''}`} style={{ '--turn': `${layer.base}deg`, transitionDelay: `${(layers.length - i) % 4 * 70}ms` } as CSSProperties}>
+              <path d={layer.path} fill={color} />
+              <path d={layer.marks} fill={color === '#F4F7FB' || color === '#F4B942' ? '#14235C' : '#FFFFFF'} />
+            </g>
+          );
+        })}
+        <path d={starShape(8, 49, 0.7654)} fill="#F4B942" />
+        <text x="200" y="212" textAnchor="middle" fontSize="34" fontWeight="800" fill="#101B3F">{initials}</text>
+      </svg>
+    </div>
   );
 }
 
 function LearningPath() {
+  const { user } = useAuth();
   const [active, setActive] = useState(0);
+  const [typed, setTyped] = useState<string | null>(null);
   const itemsRef = useRef<(HTMLLIElement | null)[]>([]);
+  const value = typed ?? user?.name ?? '';
+  const name = value.trim() || 'Ismingiz Familiyangiz';
 
   useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 1023px)').matches;
     const observer = new IntersectionObserver(
       (entries) => entries.forEach((entry) => { if (entry.isIntersecting) setActive(Number((entry.target as HTMLElement).dataset.step)); }),
-      { rootMargin: '-50% 0px -50% 0px' },
+      // Telefonda naqsh tepada turadi, qadamlar uning ostidan o'tadi
+      { rootMargin: mobile ? '-72% 0px -28% 0px' : '-50% 0px -50% 0px' },
     );
     itemsRef.current.forEach((item) => item && observer.observe(item));
     return () => observer.disconnect();
   }, []);
 
   return (
-    <section className="bg-[#101B4D] text-white">
-      <div className="mx-auto grid max-w-[1360px] 2xl:max-w-[1600px] px-5 pt-24 sm:px-10 lg:grid-cols-2 lg:gap-20 lg:pt-0">
-        <div className="lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-center">
-          <h2 className="max-w-lg text-4xl font-extrabold leading-[1.08] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Har bir qadam yulduzingizni to'ldiradi</h2>
-          <ProgressStar step={active} className="-ml-8 mt-4 hidden max-h-[58vh] w-full max-w-[480px] lg:block" />
+    <section aria-labelledby="path-title" className="h-path bg-[#101B4D] text-white">
+      <div className={`${WRAP} pt-20 lg:pt-28`}>
+        <h2 id="path-title" className="max-w-4xl text-balance text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Bu naqsh faqat sizniki</h2>
+        <div className="mt-6 grid items-end gap-x-20 gap-y-5 lg:grid-cols-2">
+          <p className="max-w-lg text-lg leading-relaxed text-[#D5DFF7] md:text-xl">Ismingizni yozing, naqsh undan chiziladi. Kurs oxirida u sertifikatingizga muhr bo'lib tushadi.</p>
+          <input aria-label="Ismingiz" type="text" autoComplete="off" maxLength={40} value={value} onChange={(e) => setTyped(e.target.value)} placeholder="Ismingizni yozing" className="h-name h-16 w-full rounded-full border-2 border-[#5E78D6] bg-[#1A2A6B] px-7 text-xl font-bold text-white transition-colors duration-300 placeholder:font-medium placeholder:text-[#B9C7EE]" />
         </div>
-        <ol className="pb-24 pt-12 lg:py-[22vh]">
+      </div>
+      <div className={`${WRAP} grid lg:grid-cols-2 lg:gap-20`}>
+        <div className="sticky top-0 z-10 -mx-5 flex h-[46svh] min-h-[250px] items-center bg-[#101B4D] px-5 sm:mx-0 sm:px-0 lg:h-screen lg:bg-transparent">
+          <div className="mx-auto w-full max-w-[min(100%,calc(36svh*1.414))] lg:max-w-none"><Pattern name={name} step={active} /></div>
+        </div>
+        <ol className="pb-24 lg:py-[20vh]">
           {STEPS.map((step, i) => (
-            <li key={step.title} data-step={i} ref={(el) => { itemsRef.current[i] = el; }} className="flex items-center gap-5 py-7 lg:min-h-[56vh] lg:py-0">
-              <ProgressStar step={i} className="w-24 shrink-0 lg:hidden" />
+            <li key={step.title} data-step={i} ref={(el) => { itemsRef.current[i] = el; }} className="flex min-h-[34svh] items-center lg:min-h-[52vh]">
               <div>
-                <h3 className={`text-2xl font-bold tracking-tight transition-colors duration-700 md:text-4xl lg:text-5xl lg:font-extrabold ${active === i ? 'lg:text-white' : 'lg:text-[#8094D8]'}`}>{step.title}</h3>
-                <p className={`mt-2 max-w-md text-lg leading-relaxed text-[#C9D5F2] transition-colors duration-700 lg:mt-4 lg:text-xl ${active === i ? '' : 'lg:text-[#8094D8]'}`}>{step.text}</p>
+                <h3 className={`text-3xl font-extrabold leading-tight tracking-[-0.03em] transition-colors duration-700 md:text-4xl lg:text-5xl ${active === i ? 'text-white' : 'text-[#8094D8]'}`}>{step.title}</h3>
+                <p className={`mt-3 max-w-md text-lg leading-relaxed transition-colors duration-700 lg:mt-4 lg:text-xl ${active === i ? 'text-[#D5DFF7]' : 'text-[#8094D8]'}`}>{step.text}</p>
               </div>
             </li>
           ))}
@@ -475,8 +656,8 @@ const FOOTER_LINKS = [['/courses', 'Kurslar'], ['/games', "O'yinlar"], ['/terms'
 
 export function Home() {
   const coursesRef = useRef<HTMLElement>(null);
-  const [headRef, headIn] = useInView<HTMLDivElement>();
-  const [doorsRef, doorsIn] = useInView<HTMLDivElement>();
+  const { course } = useCatalog();
+  const anyOpen = DIRECTIONS.some((d) => course(d.id)?.is_open);
 
   const showCourses = () => coursesRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 
@@ -489,13 +670,7 @@ export function Home() {
         <Hero onShowCourses={showCourses} />
 
         <section ref={coursesRef} aria-labelledby="courses-title" className="relative scroll-mt-16 overflow-hidden bg-[#F4F7FB]">
-          <div className={`${WRAP} py-20 lg:py-28`}>
-            <div ref={headRef} className={`h-reveal flex flex-wrap items-end justify-between gap-x-8 gap-y-3 ${headIn ? 'is-in' : ''}`}>
-              <h2 id="courses-title" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Kurslarimiz</h2>
-              <Link to="/courses" className="py-2 text-lg font-semibold text-[#2443A8] underline decoration-2 underline-offset-[6px] transition-all duration-300 hover:text-[#101B3F] hover:underline-offset-[10px]">Barcha {DIRECTIONS.length} ta kursni ko'rish</Link>
-            </div>
-            <div ref={doorsRef} className="mt-12 min-h-[380px]">{doorsIn && <CourseDoors items={doors} light />}</div>
-          </div>
+          <div className="py-16 lg:py-24"><Corridor /></div>
         </section>
 
         <GamesBand />
@@ -508,7 +683,7 @@ export function Home() {
               <path d="M0 101V42C0 27 26 15 50 0C74 15 100 27 100 42V101Z" fill="#F4B942" />
             </svg>
             <div className="relative mx-auto flex max-w-5xl flex-col items-center px-5 pb-20 pt-44 text-center md:pb-28 md:pt-72">
-              <h2 className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl">Kurslar qachon ochilishini so'rang</h2>
+              <h2 className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl">{anyOpen ? "Savolingiz bormi? Qo'ng'iroq qiling" : "Kurslar qachon ochilishini so'rang"}</h2>
               <a href={TEL} className="mt-8 whitespace-nowrap text-[clamp(2rem,8vw,6.5rem)] font-extrabold leading-tight tracking-[-0.04em] tabular-nums">{PHONE}</a>
               <a href={TEL} className="mt-8 flex h-16 items-center rounded-full bg-[#101B4D] px-10 text-lg font-bold text-white transition-transform duration-500 hover:scale-105">Qo'ng'iroq qilish</a>
             </div>

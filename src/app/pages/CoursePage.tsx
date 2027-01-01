@@ -116,7 +116,7 @@ export function CoursePage() {
   if (catalog.failed) {
     return <MessagePage title="Darslar yuklanmadi" text="Internetni tekshirib, sahifani yangilang." to="/courses" action="Kurslarga qaytish" />;
   }
-  if (!lessons.length || (!course?.is_open && !user?.isAdmin)) {
+  if (!lessons.length || (!catalog.isOpen(courseId) && !user?.isAdmin)) {
     return <MessagePage title={`${direction.name} tez orada ochiladi`} text="Darslar tayyorlanmoqda. Joyingizni hozirdan band qilsangiz, ochilishi bilan boshlaysiz." to={`/payment/${courseId}`} action="Ertaroq yozilish" />;
   }
 

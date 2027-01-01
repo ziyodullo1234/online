@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { User as Account } from '@supabase/supabase-js';
+import { useLive } from '../lib/live';
 import { CertificateRow, connected, Enrollment, supabase } from '../lib/supabase';
 
 export interface User {
@@ -38,7 +39,8 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-async function loadUser(account: Account): Promise<User> {
+/** whole: false bo'lsa, internet uzilib, ma'lumotning bir qismi kelmagan */
+async function loadUser(account: Account): Promise<{ next: User; whole: boolean }> {
   const mine = { user_id: account.id };
   const [profile, admin, enrollments, progress, certificates] = await Promise.all([
     supabase.from('profiles').select('name, phone').eq('id', account.id).maybeSingle(),
@@ -48,7 +50,8 @@ async function loadUser(account: Account): Promise<User> {
     supabase.from('lesson_progress').select('lesson_id').match(mine),
     supabase.from('certificates').select('serial, course_id, name, teacher, issued_at').match(mine),
   ]);
-  return {
+  const whole = ![profile, admin, enrollments, progress, certificates].some((r) => r.error);
+  return { whole, next: {
     id: account.id,
     email: account.email ?? '',
     name: profile.data?.name || String(account.user_metadata.name ?? ''),
@@ -57,7 +60,7 @@ async function loadUser(account: Account): Promise<User> {
     enrollments: enrollments.data ?? [],
     completed: (progress.data ?? []).map((p) => p.lesson_id),
     certificates: certificates.data ?? [],
-  };
+  } };
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -67,14 +70,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Sekin kelgan eski javob yangi foydalanuvchining ustiga yozilmasligi uchun
   const accountId = useRef<string | null>(null);
 
+  // Foydalanuvchi shu yerda o'zgartirgan narsa, orqada kelayotgan eskiroq javob bilan bosilib ketmasligi uchun
+  const edits = useRef(0);
+
   const load = useCallback(async (account: Account) => {
     accountId.current = account.id;
-    const next = await loadUser(account);
+    const { next } = await loadUser(account);
     if (accountId.current === account.id) {
       setUser(next);
       setReady(true);
     }
   }, []);
+
+  /** Orqa fonda yangilaydi. Javob to'liq kelmasa, ekrandagi ma'lumot joyida qoladi. */
+  const refresh = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    const account = data.session?.user;
+    if (!account || accountId.current !== account.id) return;
+    const before = edits.current;
+    const { next, whole } = await loadUser(account);
+    if (!whole || before !== edits.current || accountId.current !== account.id) return;
+    setUser((old) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next));
+  }, []);
+  useLive('enrollments', refresh, Boolean(user));
 
   useEffect(() => {
     // Oldingi versiya hisob va parollarni brauzerda ochiq saqlardi. Endi ular kerak emas.
@@ -97,10 +115,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [load]);
 
   const value = useMemo<AuthContextType>(() => {
-    const refresh = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) await load(data.session.user);
-    };
     return {
       user, ready, recovering, refresh,
       login: async (email, password) => {
@@ -139,6 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.rpc('book_course', { p_course: course, p_name: name, p_phone: phone, p_method: method });
         if (error || !data) return null;
         const row = data as Enrollment;
+        edits.current += 1;
         setUser((u) => u && { ...u, enrollments: [...u.enrollments.filter((e) => e.id !== row.id), row] });
         return row;
       },
@@ -148,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? await supabase.from('lesson_progress').insert({ lesson_id: lessonId })
           : await supabase.from('lesson_progress').delete().match({ lesson_id: lessonId, user_id: user.id });
         if (error && error.code !== '23505') return false; // 23505: allaqachon belgilangan
+        edits.current += 1;
         setUser((u) => u && { ...u, completed: done ? [...new Set([...u.completed, lessonId])] : u.completed.filter((id) => id !== lessonId) });
         return true;
       },
@@ -155,11 +171,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.rpc('claim_certificate', { p_course: courseId });
         if (error || !data) return null;
         const row = data as CertificateRow;
+        edits.current += 1;
         setUser((u) => u && { ...u, certificates: [...u.certificates.filter((c) => c.course_id !== courseId), row] });
         return row;
       },
     };
-  }, [user, ready, recovering, load]);
+  }, [user, ready, recovering, load, refresh]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

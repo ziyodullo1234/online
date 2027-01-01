@@ -243,7 +243,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
 
   const status = booking && {
     pending: { title: "So'rovingiz qabul qilindi", text: `${booking.name}, ${booking.phone} raqamingizga qo'ng'iroq qilib, to'lov va dars vaqtini kelishamiz.` },
-    active: { title: open ? 'Kurs siz uchun ochiq' : 'Joyingiz band', text: open ? 'Darslarni istalgan vaqtda, istalgan qurilmadan ko\'rishingiz mumkin.' : 'Kurs ochilishi bilan darslar profilingizda chiqadi.' },
+    active: { title: open ? 'Kurs siz uchun ochiq' : 'Joyingiz band', text: open ? 'Darslarni istalgan vaqtda, istalgan qurilmadan ko\'rishingiz mumkin.' : "Birinchi dars qo'shilishi bilan kurs shu yerda va profilingizda ochiladi." },
     rejected: { title: "So'rovingiz tasdiqlanmadi", text: "Sababini bilish uchun qo'ng'iroq qiling yoki ma'lumotingizni tekshirib, qayta yuboring." },
   }[booking.status];
   const input = 'y-input h-14 w-full rounded-2xl border-2 bg-white px-5 text-lg transition-[border-color,box-shadow] duration-300';

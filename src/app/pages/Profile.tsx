@@ -305,7 +305,7 @@ export function Profile() {
                 {opened.length
                   ? `${opened.length} ta kurs siz uchun ochiq. ${opened.reduce((n, c) => n + c.total, 0)} ta darsdan ${opened.reduce((n, c) => n + c.done, 0)} tasini tugatdingiz.`
                   : places.length
-                    ? `${places.length} ta kursga yozilgansiz. Tasdiqlanib, kurs ochilgach, darslar shu yerda chiqadi.`
+                    ? `${places.length} ta kursga yozilgansiz. Tasdiqlanishi bilan darslar shu yerda o'zi chiqadi.`
                     : played === GAMES.length
                       ? "Naqshingiz to'liq bo'yalgan. Endi kurs tanlab, o'qishni boshlang."
                       : "Kurs tanlang yoki o'yin o'ynab, naqshingizni bo'yang."}

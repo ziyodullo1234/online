@@ -2,6 +2,7 @@ import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, us
 import { Link, useSearchParams } from 'react-router';
 import { ArrowDown, ArrowUp, Check, ExternalLink, FileVideo, Pencil, Phone, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLive } from '../lib/live';
 import { formatPrice } from '../components/courseMeta';
 import { Header } from '../components/Header';
 import { Waiting } from '../components/Waiting';
@@ -53,6 +54,8 @@ export function Admin() {
   const catalog = useCatalog();
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.id === params.get('bolim'))?.id ?? 'arizalar';
+  const requests = useRequests();
+  const fresh = requests.rows?.filter((r) => r.status === 'pending').length ?? 0;
 
   if (!catalog.ready) return <Waiting />;
 
@@ -65,13 +68,13 @@ export function Admin() {
           <h1 className="text-4xl font-extrabold tracking-[-0.04em] sm:text-6xl">Boshqaruv</h1>
           <nav aria-label="Bo'limlar" className="ad-dial -mx-5 mt-7 flex gap-1 overflow-x-auto px-5 sm:mx-0 sm:px-0">
             {TABS.map((t) => (
-              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setParams({ bolim: t.id })} className={`h-14 shrink-0 rounded-t-2xl px-5 text-lg font-bold transition-colors duration-300 sm:px-7 ${tab === t.id ? 'bg-[#E9EFFA] text-[#101B3F]' : 'text-[#D5DFF7] hover:bg-[#1D2D6E]'}`}>{t.name}</button>
+              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setParams({ bolim: t.id })} className={`h-14 shrink-0 rounded-t-2xl px-5 text-lg font-bold transition-colors duration-300 sm:px-7 ${tab === t.id ? 'bg-[#E9EFFA] text-[#101B3F]' : 'text-[#D5DFF7] hover:bg-[#1D2D6E]'}`}>{t.name}{t.id === 'arizalar' && fresh > 0 && <span className="ml-2.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[#F4B942] px-2 text-base tabular-nums text-[#101B3F]"><span className="sr-only">, yangi: </span>{fresh}</span>}</button>
             ))}
           </nav>
         </div>
       </div>
       <main className="mx-auto max-w-[1360px] px-5 pb-24 pt-8 sm:px-10 lg:pt-10">
-        {tab === 'arizalar' ? <Requests /> : tab === 'darslar' ? <Content /> : <Students />}
+        {tab === 'arizalar' ? <Requests {...requests} /> : tab === 'darslar' ? <Content /> : <Students />}
       </main>
     </div>
   );
@@ -99,26 +102,58 @@ const STATUS = {
 const METHODS = { click: 'Click', payme: 'Payme', free: 'Bepul' };
 type Status = Enrollment['status'];
 
-function Requests() {
+const courseName = (id: string) => DIRECTIONS.find((d) => d.id === id)?.name ?? id;
+
+/** Arizalar hamma bo'limda jonli turadi: yangisi kelsa, admin darslar bo'limida bo'lsa ham biladi */
+function useRequests() {
   const [rows, setRows] = useState<Enrollment[] | null>(null);
   const [broken, setBroken] = useState(false);
+  const known = useRef<Map<string, Status> | null>(null);
+  const turn = useRef(0);
+
+  const load = useCallback(async () => {
+    const mine = ++turn.current;
+    const { data, error } = await supabase.from('enrollments').select('*').order('created_at', { ascending: false }).limit(1000);
+    if (mine !== turn.current) return;
+    if (!data || error) return setBroken(!known.current);
+    setBroken(false);
+    const fresh = known.current ? (data as Enrollment[]).filter((r) => r.status === 'pending' && !known.current!.has(r.id)) : [];
+    known.current = new Map((data as Enrollment[]).map((r) => [r.id, r.status]));
+    setRows(data);
+    for (const r of fresh.slice(0, 3)) toast(`Yangi ariza: ${r.name}, ${courseName(r.course_id)}`, { duration: 10_000 });
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  useLive('enrollments', load);
+
+  /** Tugma bosilishi bilan ekranda o'zgaradi, server rad etsa joyiga qaytadi */
+  const change = async (row: Enrollment, status: Status) => {
+    const put = (value: Status) => setRows((old) => old && old.map((r) => (r.id === row.id ? { ...r, status: value } : r)));
+    turn.current += 1; // yo'lda kelayotgan eski javob yangi holatni bosib ketmasin
+    put(status);
+    const { data, error } = await supabase.from('enrollments').update({ status }).eq('id', row.id).select('id');
+    if (error || !data.length) {
+      put(row.status);
+      return failed();
+    }
+    void load();
+    return true;
+  };
+  return { rows, broken, load, change };
+}
+
+function Requests({ rows, broken, load, change: save }: ReturnType<typeof useRequests>) {
+  const catalog = useCatalog();
   const [filter, setFilter] = useState<Status>('pending');
   const [busy, setBusy] = useState('');
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from('enrollments').select('*').order('created_at', { ascending: false }).limit(1000);
-    setBroken(Boolean(error));
-    if (data) setRows(data);
-  }, []);
-  useEffect(() => { void load(); }, [load]);
-
   const change = async (row: Enrollment, status: Status) => {
     setBusy(row.id);
-    const { data, error } = await supabase.from('enrollments').update({ status }).eq('id', row.id).select('id');
+    const ok = await save(row, status);
     setBusy('');
-    if (error || !data.length) return failed();
-    setRows((old) => old && old.map((r) => (r.id === row.id ? { ...r, status } : r)));
-    toast.success(status === 'active' ? `${row.name} uchun kurs ochildi` : status === 'rejected' ? 'Ariza rad etildi' : 'Ariza yangilar qatoriga qaytdi');
+    if (!ok) return;
+    if (status !== 'active') toast.success(status === 'rejected' ? 'Ariza rad etildi' : 'Ariza yangilar qatoriga qaytdi');
+    else if (catalog.lessons(row.course_id).length) toast.success(`${row.name} darslarni hozir ko'ra oladi`);
+    else toast.success(`${row.name} tasdiqlandi. ${courseName(row.course_id)} kursiga dars qo'shsangiz, unda darrov chiqadi.`, { duration: 8_000 });
   };
 
   if (broken) return <Empty>Arizalar yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
@@ -182,7 +217,7 @@ function Content() {
           <button key={d.id} type="button" aria-pressed={d.id === direction.id} onClick={() => setParams({ bolim: 'darslar', kurs: d.id })} className={`ad-pick flex w-[100px] shrink-0 flex-col items-center rounded-2xl px-1 py-3 transition-colors duration-300 ${d.id === direction.id ? 'bg-white' : 'hover:bg-[#DCE5F5]'}`}>
             <CourseStar direction={d} />
             <span className="mt-2 text-[15px] font-bold">{d.name}</span>
-            <span className="text-[13px] text-[#56617F]">{catalog.isOpen(d.id) ? 'Ochiq' : 'Yopiq'}, {catalog.lessons(d.id).length} dars</span>
+            <span className="text-[13px] text-[#56617F]">{catalog.course(d.id)?.is_open ? 'Ochiq' : 'Yopiq'}, {catalog.lessons(d.id).length} dars</span>
           </button>
         ))}
       </div>
@@ -233,7 +268,7 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
       <div className="mt-3">
         <Switch
           checked={course.is_open} disabled={busy || (!count && !course.is_open)} title="Kurs ochiq"
-          text={count ? "O'quvchilar darslarni ko'radi" : "Avval kamida bitta dars qo'shing"}
+          text={!count ? "Avval kamida bitta dars qo'shing" : course.is_open ? 'Saytda hammaga ochiq turibdi' : "Saytda \"Tez orada\" turibdi. Darslarni faqat siz tasdiqlagan o'quvchilar ko'radi."}
           onChange={(v) => void save({ is_open: v }, v ? 'Kurs ochildi' : 'Kurs yopildi')}
         />
         <Switch
@@ -554,8 +589,8 @@ function Students() {
       supabase.from('profiles').select('id, name, phone, email, created_at', { count: 'exact' }).order('created_at', { ascending: false }).limit(1000),
       supabase.from('enrollments').select('user_id, course_id').eq('status', 'active').limit(1000),
     ]);
-    setBroken(Boolean(p.error || e.error));
-    if (!p.data || !e.data) return;
+    if (!p.data || !e.data) return setBroken(true);
+    setBroken(false);
     const map: Record<string, string[]> = {};
     for (const row of e.data) (map[row.user_id] ??= []).push(DIRECTIONS.find((d) => d.id === row.course_id)?.name ?? row.course_id);
     setCourses(map);
@@ -564,7 +599,9 @@ function Students() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  if (broken) return <Empty>O'quvchilar yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
+  useLive('profiles enrollments', load);
+
+  if (broken && !rows) return <Empty>O'quvchilar yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
   if (!rows) return <Empty>Yuklanmoqda</Empty>;
   const text = query.trim().toLowerCase();
   const digits = text.replace(/\D/g, '');
