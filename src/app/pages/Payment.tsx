@@ -258,6 +258,8 @@ function PaymentForm({ courseId }: { courseId: string }) {
   const phone = typedPhone ?? (saved?.phone || user?.phone || '+998 ');
   const title = direction.name;
   const open = catalog.isOpen(courseId);
+  const videos = catalog.videos(courseId);
+  const lessonsText = videos ? `${videos} ta video` : 'darslar';
   const price = booking && booking.status !== 'pending' ? booking.price : catalog.course(courseId)?.price ?? null;
   const isFree = price === 0;
   const chosen = METHODS.find((m) => m.id === method)!;
@@ -304,10 +306,13 @@ function PaymentForm({ courseId }: { courseId: string }) {
   };
 
   const status = booking && {
-    pending: { title: "So'rovingiz qabul qilindi", text: `${booking.name}, ${booking.phone} raqamingizga qo'ng'iroq qilib, to'lov va dars vaqtini kelishamiz.` },
-    active: { title: open ? 'Kurs siz uchun ochiq' : 'Joyingiz band', text: open ? 'Darslarni istalgan vaqtda, istalgan qurilmadan ko\'rishingiz mumkin.' : "Birinchi dars qo'shilishi bilan kurs shu yerda va profilingizda ochiladi." },
+    pending: booking.price === 0
+      ? { title: "So'rovingiz qabul qilindi", text: `Admin tasdiqlashi bilan ${lessonsText} shu yerda va profilingizda ochiladi.` }
+      : { title: "Joyingiz band, endi to'lov qiling", text: `Admin to'lovingizni tasdiqlashi bilan ${lessonsText} shu yerda va profilingizda ochiladi.` },
+    active: { title: open ? 'Kurs siz uchun ochiq' : 'Arizangiz tasdiqlandi', text: open ? 'Darslarni istalgan vaqtda, istalgan qurilmadan ko\'rishingiz mumkin.' : "Birinchi dars qo'shilishi bilan kurs shu yerda va profilingizda ochiladi." },
     rejected: { title: "So'rovingiz tasdiqlanmadi", text: "Sababini bilish uchun qo'ng'iroq qiling yoki ma'lumotingizni tekshirib, qayta yuboring." },
   }[booking.status];
+  const steps = ['Joyingiz band qilindi', ...(booking?.price === 0 ? [] : ["To'lov qilasiz"]), 'Admin tasdiqlaydi', videos ? `${videos} ta video ochiladi` : 'Darslar ochiladi'];
   const input = 'y-input h-[60px] w-full rounded-2xl border-2 bg-[#F4F7FB] px-5 text-lg transition-[border-color,box-shadow,background-color] duration-300';
   const lit = booking ? (booking.status === 'rejected' ? 2 : 14) : user ? (errors.name ? 0 : 2) + (errors.phone ? 0 : 2) + (agreed ? 3 : 0) : 0;
   const tone = (error?: string) => (error ? 'border-[#C2342B]' : 'border-[#A9B6D3] hover:border-[#6F80AB]');
@@ -315,7 +320,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
   const theme = { '--room': direction.room, '--ink': direction.ink } as CSSProperties;
   const phoneTyped = phone.replace(/\D/g, '').length > 3 ? phone : '';
   const rows: [string, string][] = [
-    ['Narxi', price === null ? "Tez orada e'lon qilinadi" : formatPrice(price)],
+    ['Narxi', price === null ? 'Telefonda aytiladi' : formatPrice(price)],
     ...(isFree || !user ? [] : [["To'lov", booking ? METHOD_NAMES[booking.method] : chosen.name] as [string, string]]),
     ...(booking ? [['Buyurtma', String(booking.order_no)] as [string, string]] : []),
   ];
@@ -332,7 +337,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
             <Ticket
               title={title} direction={direction} rows={rows} order={booking && String(booking.order_no)} sent={Boolean(booking && booking.status !== 'rejected')}
               about={direction.about}
-              status={open ? 'Kurs ochiq' : 'Tez orada ochiladi'}
+              status={videos ? `${videos} ta video` : open ? 'Kurs ochiq' : "To'lovdan keyin ochiladi"}
               guest={!user} name={(booking?.name ?? name).trim()} phone={booking?.phone ?? phoneTyped}
             />
           </div>
@@ -342,21 +347,21 @@ function PaymentForm({ courseId }: { courseId: string }) {
               <section className="y-swap w-full max-w-[540px]" aria-live="polite">
                 <h1 ref={titleRef} tabIndex={-1} className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em] outline-none">{status!.title}</h1>
                 <p className="mt-5 text-xl leading-relaxed text-[#56617F] [overflow-wrap:anywhere]">{status!.text}</p>
-                {booking.status === 'pending' && (
+                {booking.status === 'pending' && booking.price !== 0 && (
                   <p className="mt-6 rounded-2xl bg-[#FCE5B2] px-6 py-5 text-lg">
                     {payable
                       ? <><strong>To'lov hali tasdiqlanmagan.</strong> Pul yechilgan bo'lsa, qayta to'lamang, bizga qo'ng'iroq qiling.</>
-                      : <><strong>To'lov hali qilinmagan.</strong> Hisobingizdan pul yechilmadi.</>}
+                      : <><strong>To'lov hali qilinmagan{booking.price ? `: ${formatPrice(booking.price)}` : ''}.</strong> To'lash uchun qo'ng'iroq qiling, qanday to'lashni aytamiz.</>}
                   </p>
                 )}
                 {booking.status !== 'rejected' && (
                   <div className="mt-8">
-                    <Path done={booking.status === 'pending' ? 1 : open ? 3 : 2} stages={[{ title: 'Ariza yuborildi' }, { title: payable && booking.status === 'pending' ? "To'lov tasdiqlanadi" : 'Ariza tasdiqlanadi' }, { title: 'Darslar ochiladi' }]} />
+                    <Path done={booking.status === 'pending' ? 1 : open ? steps.length : steps.length - 1} stages={steps.map((title) => ({ title }))} />
                   </div>
                 )}
                 <div className="mt-8 grid gap-3">
                   {booking.status === 'active' && open && <Link to={`/course/${courseId}`} className="y-go flex h-16 items-center justify-center rounded-full px-5 text-lg font-bold">Darslarni ko'rish</Link>}
-                  <a href={`tel:${TEL}`} className="flex min-h-16 flex-wrap items-center justify-center gap-x-3 rounded-full bg-[#E3EAF6] px-5 py-2 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA]"><Phone aria-hidden="true" className="h-5 w-5" />Qo'ng'iroq qilish <span className="whitespace-nowrap font-semibold">{PHONE}</span></a>
+                  <a href={`tel:${TEL}`} className={`flex min-h-16 flex-wrap items-center justify-center gap-x-3 rounded-full px-5 py-2 text-lg font-bold ${booking.status === 'pending' && booking.price !== 0 ? 'y-go' : 'bg-[#E3EAF6] transition-colors duration-300 hover:bg-[#CBD6EA]'}`}><Phone aria-hidden="true" className="h-5 w-5" />{booking.status === 'pending' && booking.price !== 0 ? "To'lov uchun qo'ng'iroq" : "Qo'ng'iroq qilish"} <span className="whitespace-nowrap font-semibold">{PHONE}</span></a>
                 </div>
                 <div className="mt-7 flex flex-wrap justify-center gap-x-8 gap-y-2 text-lg font-semibold text-[#2443A8]">
                   {booking.status !== 'active' && <button type="button" onClick={() => { setEditing(true); setSubmitted(false); }} className="min-h-11 text-lg font-semibold underline underline-offset-4">{booking.status === 'rejected' ? 'Qayta yuborish' : "Ma'lumotni o'zgartirish"}</button>}
@@ -366,8 +371,8 @@ function PaymentForm({ courseId }: { courseId: string }) {
             ) : (
             <form onSubmit={handleSubmit} noValidate className="w-full max-w-[540px] space-y-7">
               <div>
-                <h1 className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em]">{open ? 'Kursga yozilish' : 'Ertaroq yozilish'}</h1>
-                <p className="mt-3 text-lg text-[#56617F]">{!user ? 'Joyingiz yo\'qolmasligi uchun avval hisobingizga kiring.' : open ? (isFree ? "Kurs bepul. Ma'lumotlaringizni tekshiring, darslar darhol ochiladi." : "Ma'lumotlaringizni tekshiring va to'lov usulini tanlang.") : 'Kurs ochilishidan oldin joyingizni band qiling.'}</p>
+                <h1 className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em]">Kursga yozilish</h1>
+                <p className="mt-3 text-lg text-[#56617F]">{!user ? 'Joyingiz yo\'qolmasligi uchun avval hisobingizga kiring.' : open ? (isFree ? "Kurs bepul. Ma'lumotlaringizni tekshiring, darslar darhol ochiladi." : "Ma'lumotlaringizni tekshiring va to'lov usulini tanlang.") : "Joyingizni band qiling, keyin to'lov qilasiz."}</p>
               </div>
 
               {!user ? (
@@ -376,7 +381,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
                     <Path done={0} stages={[
                       { title: 'Hisob ochasiz' },
                       { title: isFree ? 'Kursga yozilasiz' : 'Joyingizni band qilasiz' },
-                      { title: isFree ? 'Darslar ochiladi' : "Qo'ng'iroq qilamiz", text: isFree ? undefined : "To'lov va dars vaqtini telefonda kelishamiz." },
+                      { title: isFree ? 'Darslar ochiladi' : "To'lov qilasiz", text: isFree ? undefined : `Admin tasdiqlashi bilan ${lessonsText} ochiladi.` },
                     ]} />
                   </div>
                   <Link to={`/register?next=/payment/${courseId}`} className="y-go flex h-16 items-center justify-center rounded-full text-lg font-bold">Hisob ochish</Link>
@@ -413,7 +418,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
                   </div>
                   {!canPay && (
                     <p className="mt-4 rounded-2xl bg-[#FCE5B2] px-6 py-5 leading-relaxed">
-                      <strong>Hozir pul yechilmaydi.</strong> Joyingizni band qilasiz, {price === null ? "narx e'lon qilingach" : 'keyin'} to'lovni siz bilan kelishamiz.
+                      <strong>Hozir pul yechilmaydi.</strong> Avval joyingiz band bo'ladi, keyin to'lov qilasiz. Admin tasdiqlashi bilan {lessonsText} ochiladi.
                     </p>
                   )}
                 </fieldset>

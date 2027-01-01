@@ -1,11 +1,11 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
-import { ArrowRight, Pause, Phone, Play } from 'lucide-react';
+import { ArrowRight, Lock, Pause, Phone, Play } from 'lucide-react';
 import { formatPrice } from '../components/courseMeta';
 import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
-import { useCatalog } from '../context/CatalogContext';
+import { Access, useCatalog } from '../context/CatalogContext';
 import '../styles/premium.css';
 
 export const PHONE = '+998 95 057 10 17';
@@ -176,6 +176,43 @@ export function CourseGate({ direction, open }: { direction: Direction; open: bo
   );
 }
 
+/* ---------- Yopiq kurslar: to'lov va tasdiqdan keyin ochiladi ---------- */
+
+const ACCESS: Record<Access, { label: string; action: string; short: string }> = {
+  locked: { label: "To'lovdan keyin ochiladi", action: 'Joyni band qilish', short: 'Yozilish' },
+  unpaid: { label: "Joyingiz band. To'lov qiling, admin tasdiqlagach ochiladi", action: "To'lov qilish", short: "To'lash" },
+  rejected: { label: 'Arizangiz tasdiqlanmadi', action: 'Qayta yuborish', short: 'Yozilish' },
+  approved: { label: 'Tasdiqlandi, darslar qo\'shilmoqda', action: "Arizamni ko'rish", short: 'Arizam' },
+  open: { label: 'Siz uchun ochiq', action: "Darslarni ko'rish", short: 'Darslar' },
+};
+const TILE_LABEL: Record<Access, string> = { locked: 'Yopiq', unpaid: "To'lov qiling", rejected: 'Rad etildi', approved: 'Qabul qilindi', open: 'Ochiq' };
+
+/** Kurs kartasi uchun hamma narsa: bosqich, havola, "40 ta video, 450 000 so'm" */
+function useCourseInfo() {
+  const { access, videos, course, link } = useCatalog();
+  return (id: string) => {
+    const state = access(id);
+    const count = videos(id);
+    const price = course(id)?.price ?? null;
+    // Ro'yxati ochiq kursda avval videolar nomi va bepul darslar ko'rinadi, yozilish o'sha yerda
+    const listed = state === 'locked' && link(id).startsWith('/course/');
+    return {
+      state,
+      action: listed ? "Videolar ro'yxati" : ACCESS[state].action,
+      short: listed ? 'Videolar' : ACCESS[state].short,
+      to: state === 'open' || state === 'locked' ? link(id) : `/payment/${id}`,
+      count: count ? `${count} ta video` : '',
+      price: price === null ? '' : price === 0 ? 'bepul' : formatPrice(price),
+    };
+  };
+}
+
+const ORDER = [
+  { title: 'Joyni band qilasiz', text: 'Kursni tanlab, ism va telefoningizni yuborasiz.' },
+  { title: "To'lov qilasiz", text: "Joyingiz band bo'lgach, kurs pulini to'laysiz." },
+  { title: 'Admin tasdiqlaydi', text: 'Shu zahoti kursdagi videolar sizga ochiladi.' },
+];
+
 /* ---------- Katta sahna: tanlangan kurs butun ekranni egallaydi ---------- */
 
 const showStyles = `
@@ -207,8 +244,8 @@ const showStyles = `
 .c-pick[aria-pressed='true'] svg { transform: rotate(-45deg); }
 
 /* Koshinlar: har kurs o'z rangida, naqshi nomidan chiqqan */
-.c-wall { grid-auto-rows: clamp(216px, 56vw, 250px); grid-auto-flow: dense; }
-@media (min-width: 640px) { .c-wall { grid-auto-rows: 300px; } }
+.c-wall { grid-auto-rows: clamp(286px, 78vw, 312px); grid-auto-flow: dense; }
+@media (min-width: 640px) { .c-wall { grid-auto-rows: 350px; } }
 .c-tile { background: var(--room); color: var(--ink); contain: paint; transition: border-radius .7s ${EASE}; }
 /* Nom koshinning eniga sig'adigan eng katta o'lchamda turadi */
 .c-cell { container-type: inline-size; }
@@ -247,7 +284,9 @@ const SHUT_MS = 560;
 const STAY_MS = 5200;
 
 function Showcase() {
-  const { link, isOpen } = useCatalog();
+  const { videos } = useCatalog();
+  const infoOf = useCourseInfo();
+  const total = DIRECTIONS.reduce((sum, d) => sum + videos(d.id), 0);
   const count = DIRECTIONS.length;
   const stageRef = useRef<HTMLElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -314,13 +353,14 @@ function Showcase() {
   };
 
   const course = DIRECTIONS[active];
+  const info = infoOf(course.id);
   const upcoming = DIRECTIONS[picked];
   const order = (n: number) => ({ '--n': n }) as CSSProperties;
 
   return (
     <section
       ref={stageRef}
-      aria-label="Tayyorlanayotgan kurslar"
+      aria-label="Kurslar"
       className={`c-stage relative -mt-16 flex flex-col overflow-hidden pt-16 ${shut ? 'is-shut' : ''}`}
       style={{ background: course.room, color: course.ink, '--room': course.room, '--ink': course.ink } as CSSProperties}
       onPointerMove={tilt}
@@ -341,7 +381,7 @@ function Showcase() {
       }}
     >
       <div className="relative mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-5 pt-7 sm:px-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:pt-10 2xl:max-w-[1600px]">
-        <h1 className="relative z-10 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:col-span-2 lg:text-4xl">{DIRECTIONS.some((d) => isOpen(d.id)) ? "Kurslar ochildi, yangilari qo'shilmoqda" : "Tez orada yangi kurslar qo'shiladi"}</h1>
+        <h1 className="relative z-10 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:col-span-2 lg:text-4xl">{DIRECTIONS.length} ta kurs{total > 0 && `, ${total} ta video`}</h1>
 
         <div aria-hidden="true" className="relative min-h-[190px] [perspective:1100px] lg:order-last">
           <div className="c-emblem absolute left-1/2 top-1/2 h-0 w-0">
@@ -357,13 +397,9 @@ function Showcase() {
           <h2 className="c-in c-name whitespace-nowrap font-extrabold leading-none tracking-[-0.05em]" style={{ '--fit': Math.min(1, 9.4 / course.name.length) } as CSSProperties}>{course.name}</h2>
           <p className="c-in mt-3 min-h-[5.1em] max-w-[34rem] text-lg font-medium leading-relaxed sm:min-h-[3.4em] lg:mt-6 lg:text-2xl lg:leading-normal" style={order(1)}>{course.detail}</p>
           <div className="c-in mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 lg:mt-9" style={order(2)}>
-            <Link to={link(course.id)} aria-label={`${course.name}: ${isOpen(course.id) ? "darslarni ko'rish" : 'ertaroq yozilish'}`} className="c-go flex h-14 items-center whitespace-nowrap rounded-full px-7 text-lg font-bold lg:h-16 lg:px-10 lg:text-xl">{isOpen(course.id) ? "Darslarni ko'rish" : 'Ertaroq yozilish'}</Link>
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-lg font-bold">
-              {isOpen(course.id) ? 'Ochiq' : 'Tez orada'}
-              {!isOpen(course.id) && <span aria-hidden="true" className="flex gap-[3px] pt-1.5">
-                {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
-              </span>}
-            </span>
+            <Link to={info.to} aria-label={`${course.name}: ${info.action}`} className="c-go flex h-14 items-center whitespace-nowrap rounded-full px-7 text-lg font-bold lg:h-16 lg:px-10 lg:text-xl">{info.action}</Link>
+            {(info.count || info.price) && <span className="whitespace-nowrap text-xl font-extrabold tracking-tight lg:text-2xl">{[info.count, info.price].filter(Boolean).join(', ')}</span>}
+            <span className="flex basis-full items-center gap-2.5 text-lg font-bold leading-snug">{info.state === 'open' ? <Play aria-hidden="true" className="h-5 w-5 shrink-0" fill="currentColor" strokeWidth={0} /> : <Lock aria-hidden="true" className="h-5 w-5 shrink-0" strokeWidth={2.5} />}{ACCESS[info.state].label}</span>
           </div>
         </div>
       </div>
@@ -416,14 +452,15 @@ const isWide = (index: number, total: number) => {
 };
 
 function Wall() {
-  const { link, isOpen, course, lessons } = useCatalog();
+  const { access } = useCatalog();
+  const infoOf = useCourseInfo();
   const [goal, setGoal] = useState<(typeof GOALS)[number]['id']>('hammasi');
   const shown = useMemo(() => {
     const ids = GOALS.find((g) => g.id === goal)!.courses as readonly string[] | null;
     const list = ids ? ids.flatMap((id) => DIRECTIONS.filter((d) => d.id === id)) : DIRECTIONS;
-    // Darsi bor kurslar oldinda turadi
-    return [...list].sort((a, b) => Number(isOpen(b.id)) - Number(isOpen(a.id)));
-  }, [goal, isOpen]);
+    // O'quvchining o'z kurslari oldinda turadi
+    return [...list].sort((a, b) => Number(access(b.id) !== 'locked') - Number(access(a.id) !== 'locked'));
+  }, [goal, access]);
 
   const choose = (id: typeof goal) => {
     // Koshinlar sakramaydi, yangi joyiga surilib boradi
@@ -435,6 +472,14 @@ function Wall() {
     <section aria-labelledby="all-title" className="bg-[#F4F7FB] text-[#101B3F]">
       <div className="mx-auto max-w-[1360px] px-4 py-16 sm:px-10 lg:py-24 2xl:max-w-[1600px]">
         <h2 id="all-title" className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Nimani o'rganmoqchisiz?</h2>
+        <ol aria-label="Kurs qanday ochiladi" className="mt-8 grid gap-5 md:grid-cols-3 md:gap-8">
+          {ORDER.map((step, i) => (
+            <li key={step.title} className="flex gap-4">
+              <span aria-hidden="true" className="s-star flex h-14 w-14 shrink-0 items-center justify-center bg-[#F4B942] text-xl font-extrabold">{i + 1}</span>
+              <span><strong className="block text-xl font-extrabold leading-snug tracking-tight">{step.title}</strong><span className="mt-0.5 block text-lg leading-snug text-[#56617F]">{step.text}</span></span>
+            </li>
+          ))}
+        </ol>
         <div role="group" aria-label="Yo'nalish" className="c-dial -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0 lg:mt-8">
           {GOALS.map((g) => (
             <button key={g.id} type="button" aria-pressed={goal === g.id} onClick={() => choose(g.id)} className={`c-goal h-12 shrink-0 rounded-full px-6 text-lg font-bold ${goal === g.id ? 'bg-[#14235C] text-white' : 'bg-[#DCE5F5] hover:bg-[#C3D1EE]'}`}>{g.name}</button>
@@ -443,24 +488,21 @@ function Wall() {
         <ul className="c-wall mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-8 lg:grid-cols-4">
           {shown.map((d, i) => {
             const wide = isWide(i, shown.length);
-            const open = isOpen(d.id);
-            const price = course(d.id)?.price ?? null;
-            const count = lessons(d.id).length;
-            const facts = [open && count ? `${count} ta dars` : '', price === null ? '' : price === 0 ? 'bepul' : formatPrice(price)].filter(Boolean).join(', ');
+            const info = infoOf(d.id);
             return (
               <li key={d.id} className={`c-cell ${wide ? 'is-wide col-span-2' : ''}`} style={{ viewTransitionName: `kurs-${d.id}` } as CSSProperties}>
-                <Link to={link(d.id)} aria-label={`${d.name}: ${d.about}. ${facts ? `${facts}. ` : ''}${open ? "Darslarni ko'rish" : 'Tez orada. Ertaroq yozilish'}`} className="c-tile relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-4 sm:p-6" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
-                  <span aria-hidden="true" className={`pointer-events-none absolute aspect-square ${wide ? '-right-[6%] top-1/2 w-[62%] -translate-y-1/2 sm:w-[56%]' : '-right-[30%] -top-[22%] w-[108%]'}`}>
+                <Link to={info.to} aria-label={`${[`${d.name}: ${d.about}`, info.count, info.price, ACCESS[info.state].label, info.action].filter(Boolean).join('. ')}`} className="c-tile relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-4 sm:p-6" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
+                  <span aria-hidden="true" className={`pointer-events-none absolute aspect-square ${wide ? '-right-[6%] top-1/2 w-[62%] -translate-y-1/2 sm:w-[56%]' : '-right-[30%] top-0 -mt-[26%] w-[108%]'}`}>
                     <CourseRosette name={d.name} className="h-full w-full" depth={6} />
                     <span className="s-star absolute inset-[27%]" style={{ background: d.room }} />
                     <span className="c-mark absolute inset-0 flex items-center justify-center"><Logo direction={d} className={wide ? 'h-[27%] w-[27%]' : 'h-[24%] w-[24%]'} /></span>
                   </span>
-                  <span className="relative text-[15px] font-bold sm:text-lg">{open ? 'Ochiq' : 'Tez orada'}</span>
+                  <span className={`relative flex items-center gap-1 text-[15px] font-bold leading-tight sm:gap-1.5 sm:text-lg ${wide ? '' : 'max-w-[62%] sm:max-w-[52%]'}`}>{info.state === 'open' ? <Play aria-hidden="true" className="h-4 w-4 shrink-0" fill="currentColor" strokeWidth={0} /> : <Lock aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={2.75} />}{TILE_LABEL[info.state]}</span>
                   <span className={`relative ${wide ? 'max-w-[56%]' : ''}`}>
                     <span className="c-title block whitespace-nowrap font-extrabold leading-[1.02] tracking-[-0.04em]" style={{ '--long': d.name.length } as CSSProperties}>{d.name}</span>
                     <span className="mt-1.5 block text-[15px] font-medium leading-snug sm:text-lg">{wide ? <><span className="sm:hidden">{d.about}</span><span className="hidden sm:inline lg:hidden xl:inline">{d.detail}</span><span className="hidden lg:inline xl:hidden">{d.about}</span></> : d.about}</span>
-                    {facts && <span className="mt-1 block text-[15px] font-bold leading-snug sm:text-lg">{facts}</span>}
-                    <span className="c-more mt-2.5 flex items-center gap-2 text-[15px] font-bold sm:mt-3 sm:text-lg">{open ? 'Darslar' : 'Yozilish'}<ArrowRight aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} /></span>
+                    {(info.count || info.price) && <span className={`mt-1.5 block text-[15px] font-bold leading-snug sm:text-lg ${wide ? 'sm:flex sm:gap-3' : ''}`}>{info.count && <span className="block text-lg font-extrabold leading-tight tracking-tight sm:text-xl">{info.count}</span>}{info.price && <span className="block whitespace-nowrap tracking-tight">{info.price}</span>}</span>}
+                    <span className="c-more mt-2.5 flex items-center gap-2 text-[15px] font-bold sm:mt-3 sm:text-lg">{info.short}<ArrowRight aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} /></span>
                   </span>
                 </Link>
               </li>

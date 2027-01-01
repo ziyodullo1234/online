@@ -3,6 +3,9 @@ import { useLive } from '../lib/live';
 import { connected, CourseState, Lesson, supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 
+/** locked: yozilmagan, unpaid: joyi band, to'lov va tasdiq kutilmoqda, approved: tasdiqlangan, lekin hali dars yo'q */
+export type Access = 'locked' | 'unpaid' | 'rejected' | 'approved' | 'open';
+
 interface Catalog {
   /** Birinchi yuklash tugagan */
   ready: boolean;
@@ -11,6 +14,10 @@ interface Catalog {
   lessons: (courseId: string) => Lesson[];
   /** Shu odam darslarga kira oladimi: kurs hammaga ochiq yoki admin uni tasdiqlagan */
   isOpen: (id: string) => boolean;
+  /** Shu odam uchun kurs qaysi bosqichda */
+  access: (id: string) => Access;
+  /** Kursdagi videolar soni: admin yozgani, u kam bo'lsa yuklangan darslar */
+  videos: (id: string) => number;
   /** Ochiq kurs darslarga, yopig'i ertaroq yozilishga olib boradi */
   link: (id: string) => string;
   reload: () => Promise<void>;
@@ -42,7 +49,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     if (!connected) return;
     const mine = ++turn.current;
     const [c, l] = await Promise.all([
-      supabase.from('courses').select('id, price, teacher, is_open, is_complete'),
+      supabase.from('courses').select('id, price, teacher, is_open, is_complete, video_count'),
       supabase.from('lessons').select('id, course_id, title, position, is_free').order('position').order('created_at'),
     ]);
     if (mine !== turn.current) return; // keyinroq yuborilgan so'rovning javobi yangiroq
@@ -66,6 +73,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       || (lessons.some((l) => l.course_id === id) && Boolean(user?.enrollments.some((e) => e.course_id === id && e.status === 'active')));
     return {
       ready, failed, course, isOpen, reload,
+      access: (id) => {
+        const status = user?.enrollments.find((e) => e.course_id === id)?.status;
+        if (status === 'active') return isOpen(id) ? 'open' : 'approved';
+        if (status === 'pending') return 'unpaid';
+        if (course(id)?.is_open && course(id)?.price === 0) return 'open';
+        return status ?? 'locked';
+      },
+      videos: (id) => Math.max(course(id)?.video_count ?? 0, lessons.filter((l) => l.course_id === id).length),
       lessons: (id) => lessons.filter((l) => l.course_id === id),
       link: (id) => (isOpen(id) ? `/course/${id}` : `/payment/${id}`),
     };

@@ -78,7 +78,9 @@ export function CoursePage() {
     return <MessagePage title="Darslar yuklanmadi" text="Internetni tekshirib, sahifani yangilang." to="/courses" action="Kurslarga qaytish" />;
   }
   if (!lessons.length || (!catalog.isOpen(courseId) && !user?.isAdmin)) {
-    return <MessagePage title={`${direction.name} tez orada ochiladi`} text="Darslar tayyorlanmoqda. Joyingizni hozirdan band qilsangiz, ochilishi bilan boshlaysiz." to={`/payment/${courseId}`} action="Ertaroq yozilish" />;
+    return enrollment?.status === 'active'
+      ? <MessagePage title="Arizangiz tasdiqlangan" text={`${direction.name} darslari qo'shilishi bilan shu yerda ochiladi.`} to="/profile" action="Profilga o'tish" />
+      : <MessagePage title={`${direction.name} kursi yopiq`} text="Joyingizni band qilib, to'lov qiling. Admin tasdiqlashi bilan videolar ochiladi." to={`/payment/${courseId}`} action={enrollment?.status === 'pending' ? "To'lov qilish" : 'Joyni band qilish'} />;
   }
 
   const isDone = (id: string) => Boolean(user?.completed.includes(id));
@@ -145,7 +147,7 @@ export function CoursePage() {
                         {videos && !failed && !member && !lesson.is_free ? <Lock className="h-6 w-6 sm:h-10 sm:w-10" /> : <Logo direction={direction} className="h-7 w-7 sm:h-12 sm:w-12" />}
                       </span>
                       <p className="mt-3 text-lg font-bold sm:mt-6 sm:text-2xl">
-                        {!videos ? 'Video yuklanmoqda' : failed ? 'Video yuklanmadi. Sahifani yangilang.' : member || lesson.is_free ? "Bu darsga video hali qo'shilmagan" : waiting ? "So'rovingiz tasdiqlangach ochiladi" : "Bu dars kursga yozilganlar uchun"}
+                        {!videos ? 'Video yuklanmoqda' : failed ? 'Video yuklanmadi. Sahifani yangilang.' : member || lesson.is_free ? "Bu darsga video hali qo'shilmagan" : waiting ? "To'lov qiling, admin tasdiqlagach ochiladi" : "Bu dars kursga yozilganlar uchun"}
                       </p>
                     </div>
                   </div>
@@ -183,8 +185,8 @@ export function CoursePage() {
                 ? <Link to={`/certificate/${courseId}`} className="l-go is-flip mt-3 flex h-16 items-center justify-center rounded-full text-lg font-bold">Sertifikatni ochish</Link>
                 : !member && (
                   <div className="px-1 pb-1 pt-4">
-                    <p className="px-2 text-lg font-semibold">{price === null ? "Narxi tez orada e'lon qilinadi" : price === 0 ? 'Kurs bepul' : `Butun kurs ${formatPrice(price)}`}</p>
-                    <Link to={`/payment/${courseId}`} className="l-go is-flip mt-3 flex h-16 items-center justify-center rounded-full text-lg font-bold">{waiting ? "Arizamni ko'rish" : 'Kursga yozilish'}</Link>
+                    <p className="px-2 text-lg font-semibold">{price === null ? "Narxi telefonda aytiladi" : price === 0 ? 'Kurs bepul' : `Butun kurs ${formatPrice(price)}`}</p>
+                    <Link to={`/payment/${courseId}`} className="l-go is-flip mt-3 flex h-16 items-center justify-center rounded-full text-lg font-bold">{waiting ? "To'lov qilish" : 'Kursga yozilish'}</Link>
                   </div>
                 )}
             </aside>

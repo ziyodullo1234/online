@@ -249,10 +249,11 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
   const { reload } = useCatalog();
   const [price, setPrice] = useState(course.price === null ? '' : String(course.price));
   const [teacher, setTeacher] = useState(course.teacher);
+  const [videos, setVideos] = useState(course.video_count ? String(course.video_count) : '');
   const [busy, setBusy] = useState(false);
   const digits = price.replace(/\D/g, '');
   const value = digits ? Number(digits) : null;
-  const changed = value !== course.price || teacher.trim() !== course.teacher;
+  const changed = value !== course.price || teacher.trim() !== course.teacher || Number(videos) !== (course.video_count ?? 0);
 
   const save = async (patch: Partial<CourseState>, message: string) => {
     setBusy(true);
@@ -271,7 +272,7 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
       <div className="mt-3">
         <Switch
           checked={course.is_open} disabled={busy || (!count && !course.is_open)} title="Kurs ochiq"
-          text={!count ? "Avval kamida bitta dars qo'shing" : course.is_open ? 'Saytda hammaga ochiq turibdi' : "Saytda \"Tez orada\" turibdi. Darslarni faqat siz tasdiqlagan o'quvchilar ko'radi."}
+          text={!count ? "Avval kamida bitta dars qo'shing" : course.is_open ? 'Saytda hammaga ochiq turibdi' : "Darslarni faqat siz tasdiqlagan o'quvchilar ko'radi."}
           onChange={(v) => void save({ is_open: v }, v ? 'Kurs ochildi' : 'Kurs yopildi')}
         />
         <Switch
@@ -280,11 +281,16 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
           onChange={(v) => void save({ is_complete: v }, v ? 'Sertifikat yoqildi' : "Sertifikat o'chirildi")}
         />
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); void save({ price: value, teacher: teacher.trim() }, 'Saqlandi'); }} className="mt-4 grid gap-4">
+      <form onSubmit={(e) => { e.preventDefault(); void save({ price: value, teacher: teacher.trim(), video_count: Number(videos) }, 'Saqlandi'); }} className="mt-4 grid gap-4">
         <div>
           <label htmlFor="price" className="mb-2 block font-semibold">Narxi, so'm</label>
           <input id="price" inputMode="numeric" autoComplete="off" value={digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 9))} placeholder="450 000" aria-describedby="price-note" className={input} />
-          <p id="price-note" className="mt-2 text-[15px] text-[#56617F]">{value === null ? "Bo'sh tursa, saytda \"Tez orada e'lon qilinadi\" chiqadi" : value === 0 ? "0 bo'lsa, kurs hammaga bepul" : `Saytda ${formatPrice(value)} deb chiqadi`}</p>
+          <p id="price-note" className="mt-2 text-[15px] text-[#56617F]">{value === null ? "Bo'sh tursa, saytda \"Telefonda aytiladi\" chiqadi" : value === 0 ? "0 bo'lsa, kurs hammaga bepul" : `Saytda ${formatPrice(value)} deb chiqadi`}</p>
+        </div>
+        <div>
+          <label htmlFor="videos" className="mb-2 block font-semibold">Kursda nechta video bor</label>
+          <input id="videos" inputMode="numeric" autoComplete="off" value={videos} onChange={(e) => setVideos(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="40" aria-describedby="videos-note" className={input} />
+          <p id="videos-note" className="mt-2 text-[15px] text-[#56617F]">{Number(videos) > count ? `Saytda "${Number(videos)} ta video" deb chiqadi. Hozir ${count} tasi yuklangan, tasdiqlangan o'quvchi faqat shularni ko'radi.` : count ? `Saytda "${count} ta video" deb chiqadi, shuncha dars yuklangan.` : "Yozsangiz, kurslar sahifasida ko'rinadi"}</p>
         </div>
         <div>
           <label htmlFor="teacher" className="mb-2 block font-semibold">Ustoz</label>

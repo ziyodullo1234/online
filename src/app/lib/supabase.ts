@@ -15,7 +15,7 @@ export { url as projectUrl, key as publishableKey };
 export const connected = Boolean(url && key);
 export const supabase = createClient(url || 'http://localhost', key || 'ulanmagan');
 
-export interface CourseState { id: string; price: number | null; teacher: string; is_open: boolean; is_complete: boolean }
+export interface CourseState { id: string; price: number | null; teacher: string; is_open: boolean; is_complete: boolean; video_count: number }
 export interface Lesson { id: string; course_id: string; title: string; position: number; is_free: boolean }
 export interface Enrollment {
   id: string;
