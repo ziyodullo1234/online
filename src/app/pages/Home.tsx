@@ -4,7 +4,9 @@ import {
   ArrowLeft, ArrowRight, Blocks, Bot, Calculator, Grid3x3, Keyboard, LayoutGrid, Lightbulb, ListOrdered, Repeat, Shuffle,
 } from 'lucide-react';
 import { drawCertificate, formatDate, H, RINGS, W } from '../components/certificateImage';
+import { formatPrice } from '../components/courseMeta';
 import { Header } from '../components/Header';
+import { MiniLights } from '../components/MiniLights';
 import { makeLayers, starShape } from '../components/rosette';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
@@ -61,7 +63,7 @@ const homeStyles = `
 .h-row { scrollbar-width: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; padding-inline: calc(50% - var(--door) / 2); --door: min(70vw, 300px); }
 .h-row::-webkit-scrollbar { display: none; }
 .h-item { flex: 0 0 var(--door); scroll-snap-align: center; }
-.h-door { --open: .2; display: block; }
+.h-door { --open: .3; display: block; }
 .h-arch { clip-path: url(#h-arch-shape); }
 .h-frame { background: #14235C; }
 .h-room { perspective: 900px; background: var(--room); color: var(--ink); }
@@ -71,12 +73,17 @@ const homeStyles = `
 .h-burst { background: var(--ink); opacity: .14; transform: rotate(calc(var(--open) * 90deg)) scale(calc(.5 + var(--open) * .5)); }
 .h-sign { transform: scale(calc(.6 + var(--open) * .4)); }
 .h-door small { opacity: calc((var(--open) - .55) * 2.5); }
+/* Ochiq eshikdan polga tushgan yorug'lik: kursning o'z rangida, yozuvlar shuning ustida turadi */
+.h-spill { position: relative; display: block; padding: 22px 8px 26px; color: color-mix(in srgb, var(--ink) calc(var(--near, 0) * 100%), #101B3F); }
+.h-spill::before { content: ''; position: absolute; inset: -1px -7% 0; background: var(--room); clip-path: polygon(7.6% 0, 92.4% 0, 100% 100%, 0 100%); transform-origin: top; transform: scaleY(calc(.25 + var(--near, 0) * .75)); opacity: calc((var(--near, 0) - .35) * 2); }
+.h-spill > * { position: relative; }
+.h-more { background: var(--ink); color: var(--room); opacity: calc((var(--near, 0) - .35) * 2); transform: translateY(calc((1 - var(--near, 0)) * -14px)); }
 .h-item { transform: translateY(calc((1 - var(--near, 0)) * 26px)) scale(calc(.9 + var(--near, 0) * .1)); }
 @media (hover: hover) {
+  .h-item:hover { --near: 1 !important; }
   .h-item:hover .h-door { --open: 1 !important; }
   .h-side, .h-burst, .h-sign { transition: transform .5s ${EASE}; }
-  .h-more { transition: background-color .3s ease, color .3s ease; }
-  .h-door:hover .h-more { background: #14235C; color: #fff; }
+  .h-spill::before, .h-more { transition: transform .5s ${EASE}, opacity .3s ease; }
 }
 
 @media (min-width: 1024px) { .h-path { background-image: ${PATH_WALL}; background-size: 104px 104px; background-position: center top; } }
@@ -90,6 +97,25 @@ const homeStyles = `
 .h-layer-star { transform-box: view-box; transform-origin: 50% 50%; transform: rotate(var(--turn)) scale(1); transition: transform 1.2s ${EASE}, opacity .5s ease; }
 .h-layer-star.is-off { transform: rotate(calc(var(--turn) + 45deg)) scale(1); opacity: .09; }
 .h-name:focus-visible { outline: none !important; border-color: #F4B942; }
+/* Kichik boshqotirma: yulduz yonganda burilib, sariq bo'ladi */
+.h-lamp { padding: 2px; }
+.h-lamp > span { display: block; width: 100%; height: 100%; clip-path: ${STAR}; background: #101B4D; transition: rotate .7s ${EASE}, background-color .35s ease, scale .5s ${EASE}; transition-delay: inherit; }
+.h-lamp.is-on > span { background: #F4B942; rotate: 90deg; }
+.h-lamp:active > span { scale: .86; }
+.premium .h-lamp:focus-visible { outline: 3px solid #101B3F; outline-offset: -2px; border-radius: 16px; }
+
+/* Sertifikat yo'li: to'rt qadam, chizig'i to'lib boradi */
+.h-step { color: #A9B8EA; transition: color .5s ease; }
+.h-step[aria-current] { color: #fff; }
+.h-step .h-star { background: #2A3A80; color: #D5DFF7; transition: background-color .5s ease, color .5s ease, rotate .9s ${EASE}; }
+.h-step.is-past .h-star { background: #17A3A0; color: #0A1236; }
+.h-step[aria-current] .h-star { background: #F4B942; color: #101B3F; rotate: 90deg; }
+.h-step .h-star > * { transition: rotate .9s ${EASE}; }
+.h-step[aria-current] .h-star > * { rotate: -90deg; }
+.h-rail { position: absolute; left: 27px; top: 56px; bottom: -8px; width: 3px; background: #2A3A80; overflow: hidden; }
+.h-rail::after { content: ''; position: absolute; inset: 0; background: #17A3A0; transform: scaleY(0); transform-origin: top; transition: transform .8s ${EASE}; }
+.h-rail.is-full::after { transform: none; }
+
 /* Telefonda o'yinlar 3-4-3 bo'lib teriladi */
 @media (max-width: 639px) {
   .h-games > li { width: 25%; }
@@ -115,7 +141,7 @@ const homeStyles = `
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .h-game .h-star, .h-cta::after, .h-side, .h-burst, .h-sign, .h-paper, .h-sheet, .h-seal, .h-layer-star { transition: none !important; }
+  .h-game .h-star, .h-cta::after, .h-side, .h-burst, .h-sign, .h-spill::before, .h-more, .h-lamp > span, .h-step, .h-paper, .h-sheet, .h-seal, .h-layer-star { transition: none !important; }
 }
 @keyframes h-word { from { transform: translateY(110%) rotate(4deg); } }
 @keyframes h-turn { to { transform: rotate(360deg); } }
@@ -417,17 +443,20 @@ function GamesBand() {
   return (
     <section aria-labelledby="games-title" className="relative overflow-hidden bg-[#17A3A0] text-[#0A1236]">
       <div aria-hidden="true" className="h-layer" style={{ backgroundImage: GAME_WALL, backgroundSize: '96px 96px', backgroundPosition: 'center' }} />
-      <div className={`${WRAP} relative grid items-center gap-12 py-20 lg:grid-cols-[1fr_1.35fr] lg:gap-16 lg:py-28`}>
-        <div>
-          <h2 id="games-title" className="max-w-xl text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Darsdan oldin miyangizni qizdiring</h2>
-          <p className="mt-5 max-w-md text-lg font-medium leading-relaxed md:text-xl">{GAMES.length} ta aqliy o'yin hozir ochiq va bepul. Rekord qo'ying, keyin uni yangilang.</p>
-          <Link to="/games" className="mt-8 inline-flex h-16 items-center rounded-full bg-[#101B4D] px-9 text-lg font-bold text-white transition-colors duration-300 hover:bg-white hover:text-[#101B3F]">O'yinlarni ochish</Link>
+      <div className={`${WRAP} relative py-20 lg:py-28`}>
+        <div className="grid items-center gap-12 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
+          <div>
+            <h2 id="games-title" className="max-w-2xl text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Darsdan oldin miyangizni qizdiring</h2>
+            <p className="mt-5 max-w-md text-lg font-medium leading-relaxed md:text-xl">{GAMES.length} ta aqliy o'yin ochiq va bepul. Bittasini shu yerning o'zida sinab ko'ring.</p>
+            <Link to="/games" className="mt-8 inline-flex h-16 items-center rounded-full bg-[#101B4D] px-9 text-lg font-bold text-white transition-colors duration-300 hover:bg-white hover:text-[#101B3F]">Hamma o'yinlar</Link>
+          </div>
+          <MiniLights />
         </div>
-        <ul ref={ref} className={`h-games flex flex-wrap gap-y-6 sm:grid sm:grid-cols-5 sm:gap-x-4 sm:gap-y-8 ${inView ? 'is-in' : ''}`}>
+        <ul ref={ref} className={`h-games mt-14 flex flex-wrap gap-y-6 sm:grid sm:grid-cols-5 sm:gap-x-4 sm:gap-y-8 lg:mt-20 lg:grid-cols-10 lg:gap-x-2 ${inView ? 'is-in' : ''}`}>
           {GAMES.map(([id, name, Icon], i) => (
             <li key={id}>
               <Link to={`/games?oyin=${id}`} className="h-game flex flex-col items-center rounded-xl text-center" style={{ animationDelay: `${i * 0.06}s` }}>
-                <span className="relative flex aspect-square w-full max-w-[72px] items-center sm:max-w-[128px] justify-center">
+                <span className="relative flex aspect-square w-full max-w-[72px] items-center sm:max-w-[104px] justify-center">
                   <span aria-hidden="true" className="h-star absolute inset-0 bg-[#101B4D]" />
                   <Icon aria-hidden="true" className="relative h-[38%] w-[38%] text-white" strokeWidth={1.8} />
                 </span>
@@ -444,7 +473,7 @@ function GamesBand() {
 /* ---------- Kurslar yo'lagi ---------- */
 
 function Corridor() {
-  const { link, isOpen } = useCatalog();
+  const { link, isOpen, videos, course } = useCatalog();
   const rowRef = useRef<HTMLUListElement>(null);
   const [inView, setInView] = useState(false);
   const [edge, setEdge] = useState<'start' | 'end' | null>('start');
@@ -469,7 +498,7 @@ function Corridor() {
         const x = box.left + item.offsetLeft - row.scrollLeft + width / 2;
         const near = smooth(clamp(1.25 - Math.abs(x - middle) / width));
         item.style.setProperty('--near', near.toFixed(3));
-        (item.firstElementChild as HTMLElement).style.setProperty('--open', (0.2 + near * 0.8).toFixed(3));
+        (item.firstElementChild as HTMLElement).style.setProperty('--open', (0.3 + near * 0.7).toFixed(3));
       }
       setEdge(row.scrollLeft < 8 ? 'start' : row.scrollLeft > row.scrollWidth - row.clientWidth - 8 ? 'end' : null);
     };
@@ -517,16 +546,19 @@ function Corridor() {
         <clipPath id="h-arch-shape" clipPathUnits="objectBoundingBox"><path d="M0 1V.36C0 .2 .27 .13 .5 0C.73 .13 1 .2 1 .36V1Z" /></clipPath>
       </svg>
       <ul ref={rowRef} className={`h-row relative mt-8 flex gap-4 overflow-x-auto pb-6 pt-2 sm:mt-10 sm:gap-7 ${inView ? 'is-in' : ''}`}>
-        {items.map((d, i) => <CorridorDoor key={d.id} direction={d} to={link(d.id)} ready={isOpen(d.id)} order={i} />)}
+        {items.map((d, i) => <CorridorDoor key={d.id} direction={d} to={link(d.id)} ready={isOpen(d.id)} videos={videos(d.id)} price={course(d.id)?.price ?? null} order={i} />)}
       </ul>
     </>
   );
 }
 
-function CorridorDoor({ direction: d, to, ready, order }: { direction: Direction; to: string; ready: boolean; order: number }) {
+interface DoorProps { direction: Direction; to: string; ready: boolean; videos: number; price: number | null; order: number }
+
+function CorridorDoor({ direction: d, to, ready, videos, price, order }: DoorProps) {
+  const facts = [videos > 0 && `${videos} ta video`, price !== null && formatPrice(price)].filter(Boolean).join(', ');
   return (
     <li className="h-item">
-      <Link to={to} aria-label={`${d.name}: ${d.about}. ${ready ? "Darslarni ko'rish" : "Kursni ko'rish"}`} className="h-door rounded-3xl text-center" style={{ '--room': d.room, '--ink': d.ink, animationDelay: `${Math.min(order, 5) * 0.07}s` } as CSSProperties}>
+      <Link to={to} aria-label={`${d.name}: ${d.about}. ${facts && `${facts}. `}${ready ? "Darslarni ko'rish" : "Kursni ko'rish"}`} className="h-door rounded-3xl text-center" style={{ '--room': d.room, '--ink': d.ink, animationDelay: `${Math.min(order, 5) * 0.07}s` } as CSSProperties}>
         <span aria-hidden="true" className="h-arch h-frame block h-[370px] px-2.5 pt-3.5 sm:h-[420px]">
           <span className="h-arch h-room relative block h-full overflow-hidden">
             <span className="absolute inset-x-0 top-[24%] flex flex-col items-center">
@@ -540,8 +572,11 @@ function CorridorDoor({ direction: d, to, ready, order }: { direction: Direction
             <span className="h-side is-right" />
           </span>
         </span>
-        <span className="mt-4 block text-3xl font-extrabold tracking-[-0.03em]">{d.name}</span>
-        <span className="h-more mx-auto mt-3 flex h-12 w-fit items-center rounded-full bg-[#F4B942] px-7 text-base font-bold">{ready ? "Darslarni ko'rish" : "Kursni ko'rish"}</span>
+        <span className="h-spill">
+          <span className="block text-3xl font-extrabold tracking-[-0.03em]">{d.name}</span>
+          <span className="mt-1 block min-h-7 whitespace-nowrap text-[17px] font-semibold">{facts}</span>
+          <span className="h-more mx-auto mt-4 flex h-12 w-fit items-center rounded-full px-7 text-base font-bold">{ready ? "Darslarni ko'rish" : "Kursni ko'rish"}</span>
+        </span>
       </Link>
     </li>
   );
@@ -550,7 +585,7 @@ function CorridorDoor({ direction: d, to, ready, order }: { direction: Direction
 /* ---------- Ismdan chiqqan naqsh: qadamlar bilan to'ladi va sertifikat muhriga aylanadi ---------- */
 
 const STEPS = [
-  { title: 'Kursga yozilasiz', text: "Kursni tanlab, ism va telefoningizni qoldirasiz. Arizangiz tasdiqlanishi bilan darslar ochiladi." },
+  { title: 'Kursga yozilasiz', text: "Kursni tanlab, ism va telefoningizni qoldirasiz. To'lovingiz tasdiqlanishi bilan darslar ochiladi." },
   { title: "O'z vaqtingizda o'qiysiz", text: 'Darslar istalgan vaqtda, telefon yoki kompyuterdan ochiladi.' },
   { title: "Darslarni birma-bir yopasiz", text: "Tugatgan darsingiz belgilanadi. Qayerda to'xtaganingizni profilingiz eslab turadi." },
   { title: 'Sertifikatni olasiz', text: "Hamma dars tugagach, ismingiz yozilgan sertifikatni PDF yoki rasm qilib yuklab olasiz." },
@@ -603,45 +638,46 @@ function Pattern({ name, step }: { name: string; step: number }) {
   );
 }
 
+const PATH_MS = 2100;
+
 function LearningPath() {
   const { user } = useAuth();
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => (prefersReducedMotion() ? STEPS.length - 1 : 0));
+  const [touched, setTouched] = useState(false);
   const [typed, setTyped] = useState<string | null>(null);
-  const itemsRef = useRef<(HTMLLIElement | null)[]>([]);
+  const [ref, inView] = useInView<HTMLDivElement>();
   const value = typed ?? user?.name ?? '';
   const name = value.trim() || 'Ismingiz Familiyangiz';
 
+  // Ko'ringanda naqsh o'zi yig'ilib, sertifikatga aylanadi. Odam qadamni bossa, boshqaruv unga o'tadi.
   useEffect(() => {
-    const mobile = window.matchMedia('(max-width: 1023px)').matches;
-    const observer = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => { if (entry.isIntersecting) setActive(Number((entry.target as HTMLElement).dataset.step)); }),
-      // Telefonda naqsh tepada turadi, qadamlar uning ostidan o'tadi
-      { rootMargin: mobile ? '-72% 0px -28% 0px' : '-50% 0px -50% 0px' },
-    );
-    itemsRef.current.forEach((item) => item && observer.observe(item));
-    return () => observer.disconnect();
-  }, []);
+    if (!inView || touched || active >= STEPS.length - 1) return;
+    const id = window.setTimeout(() => setActive((n) => n + 1), PATH_MS);
+    return () => window.clearTimeout(id);
+  }, [inView, touched, active]);
 
   return (
     <section aria-labelledby="path-title" className="h-path bg-[#101B4D] text-white">
-      <div className={`${WRAP} pt-20 lg:pt-28`}>
-        <h2 id="path-title" className="max-w-4xl text-balance text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Bu naqsh faqat sizniki</h2>
-        <div className="mt-6 grid items-end gap-x-20 gap-y-5 lg:grid-cols-2">
-          <p className="max-w-lg text-lg leading-relaxed text-[#D5DFF7] md:text-xl">Ismingizni yozing, naqsh undan chiziladi. Kurs oxirida u sertifikatingizga muhr bo'lib tushadi.</p>
-          <input aria-label="Ismingiz" type="text" autoComplete="off" maxLength={40} value={value} onChange={(e) => setTyped(e.target.value)} placeholder="Ismingizni yozing" className="h-name h-16 w-full rounded-full border-2 border-[#5E78D6] bg-[#1A2A6B] px-7 text-xl font-bold text-white transition-colors duration-300 placeholder:font-medium placeholder:text-[#B9C7EE]" />
+      <div ref={ref} className={`${WRAP} grid items-center gap-x-16 gap-y-10 pt-20 lg:grid-cols-[1.15fr_1fr] lg:pt-28 2xl:gap-x-24`}>
+        <div className="lg:col-span-2">
+          <h2 id="path-title" className="max-w-4xl text-balance text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Bu naqsh faqat sizniki</h2>
+          <p className="mt-5 max-w-2xl text-lg leading-relaxed text-[#D5DFF7] md:text-xl">Ismingizni yozing, naqsh undan chiziladi. Kurs oxirida u sertifikatingizga muhr bo'lib tushadi.</p>
         </div>
-      </div>
-      <div className={`${WRAP} grid lg:grid-cols-2 lg:gap-20`}>
-        <div className="sticky top-0 z-10 -mx-5 flex h-[46svh] min-h-[250px] items-center bg-[#101B4D] px-5 sm:mx-0 sm:px-0 lg:h-screen lg:bg-transparent">
-          <div className="mx-auto w-full max-w-[min(100%,calc(36svh*1.414))] lg:max-w-none"><Pattern name={name} step={active} /></div>
+        <div>
+          <Pattern name={name} step={active} />
+          <input aria-label="Ismingiz" type="text" autoComplete="off" maxLength={40} value={value} onChange={(e) => setTyped(e.target.value)} placeholder="Ismingizni yozing" className="h-name mt-7 h-16 w-full rounded-full border-2 border-[#5E78D6] bg-[#1A2A6B] px-7 text-center text-xl font-bold text-white transition-colors duration-300 placeholder:font-medium placeholder:text-[#B9C7EE]" />
         </div>
-        <ol className="pb-24 lg:py-[20vh]">
+        <ol>
           {STEPS.map((step, i) => (
-            <li key={step.title} data-step={i} ref={(el) => { itemsRef.current[i] = el; }} className="flex min-h-[34svh] items-center lg:min-h-[52vh]">
-              <div>
-                <h3 className={`text-3xl font-extrabold leading-tight tracking-[-0.03em] transition-colors duration-700 md:text-4xl lg:text-5xl ${active === i ? 'text-white' : 'text-[#8094D8]'}`}>{step.title}</h3>
-                <p className={`mt-3 max-w-md text-lg leading-relaxed transition-colors duration-700 lg:mt-4 lg:text-xl ${active === i ? 'text-[#D5DFF7]' : 'text-[#8094D8]'}`}>{step.text}</p>
-              </div>
+            <li key={step.title} className="relative">
+              {i < STEPS.length - 1 && <span aria-hidden="true" className={`h-rail ${i < active ? 'is-full' : ''}`} />}
+              <button type="button" aria-current={active === i ? 'step' : undefined} onClick={() => { setTouched(true); setActive(i); }} className={`h-step relative flex w-full gap-5 rounded-2xl pb-7 text-left ${i < active ? 'is-past' : ''}`}>
+                <span aria-hidden="true" className="h-star flex h-14 w-14 shrink-0 items-center justify-center text-xl font-extrabold"><span>{i + 1}</span></span>
+                <span className="pt-2.5">
+                  <span className="block text-2xl font-extrabold leading-tight tracking-[-0.02em] lg:text-3xl">{step.title}</span>
+                  <span className="mt-2 block max-w-md text-lg leading-relaxed">{step.text}</span>
+                </span>
+              </button>
             </li>
           ))}
         </ol>
@@ -675,7 +711,7 @@ export function Home() {
 
         <LearningPath />
 
-        <section className="overflow-hidden bg-[#101B4D]">
+        <section className="overflow-hidden bg-[#101B4D] pt-10">
           <div className="relative">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="arch-grow absolute inset-0 h-full w-full origin-bottom" aria-hidden="true">
               <path d="M0 101V42C0 27 26 15 50 0C74 15 100 27 100 42V101Z" fill="#F4B942" />

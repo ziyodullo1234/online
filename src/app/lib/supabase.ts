@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { toast } from 'sonner';
 import { sessionStore } from './sessionStore';
 
 // Supabase > Project Settings > API Keys sahifasidan olinadi.
@@ -14,7 +15,17 @@ export { url as projectUrl, key as publishableKey };
 
 /** false bo'lsa server hali ulanmagan: sahifalar ochiladi, lekin kirish va yozilish ishlamaydi */
 export const connected = Boolean(url && key);
-export const supabase = createClient(url || 'http://localhost', key || 'ulanmagan', { auth: { storage: sessionStore } });
+
+/** Server "juda ko'p so'rov" desa (429), sababini aytamiz: odam internetidan gumon qilib o'tirmasin */
+const limitedFetch: typeof fetch = async (input, init) => {
+  const response = await fetch(input, init);
+  if (response.status === 429) {
+    const long = Number(response.headers.get('retry-after')) > 600;
+    toast.error(`Juda ko'p urinish bo'ldi. ${long ? 'Bir soatdan' : 'Bir necha daqiqadan'} keyin qayta urinib ko'ring.`, { id: 'limit', duration: 8000 });
+  }
+  return response;
+};
+export const supabase = createClient(url || 'http://localhost', key || 'ulanmagan', { auth: { storage: sessionStore }, global: { fetch: limitedFetch } });
 
 export interface CourseState { id: string; price: number | null; teacher: string; is_open: boolean; is_complete: boolean; video_count: number }
 export interface Lesson { id: string; course_id: string; title: string; position: number; is_free: boolean }
