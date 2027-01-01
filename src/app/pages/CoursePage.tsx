@@ -1,4 +1,4 @@
-import { CSSProperties, useEffect, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Check, Lock, Play } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,7 +8,8 @@ import { MessagePage } from '../components/MessagePage';
 import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
-import { supabase } from '../lib/supabase';
+import { LessonVideo, supabase } from '../lib/supabase';
+import { videoUrl } from '../lib/video';
 import { DIRECTIONS, Logo } from './Courses';
 import '../styles/premium.css';
 
@@ -40,13 +41,52 @@ const styles = `
 @keyframes l-turn { to { transform: rotate(360deg); } }
 `;
 
+/** Kompyuterdan yuklangan video. Havola vaqtincha: muddati tugasa, to'xtagan joyidan yangisi bilan davom etadi. */
+function FilePlayer({ path, title }: { path: string; title: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const time = useRef(0);
+  const retried = useRef(0);
+
+  const load = useCallback(async () => {
+    const next = await videoUrl(path);
+    if (next) setUrl(next);
+    else setFailed(true);
+  }, [path]);
+  useEffect(() => { void load(); }, [load]);
+
+  const onError = () => {
+    // Bir daqiqa ichida ikkinchi marta xato bersa, demak muammo havolada emas
+    if (Date.now() - retried.current < 60_000) return setFailed(true);
+    retried.current = Date.now();
+    void load();
+  };
+
+  if (failed || !url) {
+    return (
+      <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-5 text-center text-lg font-bold sm:text-2xl">
+        {failed ? 'Video ochilmadi' : 'Video yuklanmoqda'}
+        {failed && <button type="button" onClick={() => { setFailed(false); setUrl(null); void load(); }} className="l-go is-flip h-12 rounded-full px-6 text-lg">Qayta urinish</button>}
+      </div>
+    );
+  }
+  return (
+    <video
+      src={url} title={title} controls playsInline preload="metadata" controlsList="nodownload" onContextMenu={(e) => e.preventDefault()}
+      onLoadedMetadata={(e) => { if (time.current) e.currentTarget.currentTime = time.current; }}
+      onTimeUpdate={(e) => { if (e.currentTarget.currentTime) time.current = e.currentTarget.currentTime; }}
+      onError={onError} className="absolute inset-0 h-full w-full bg-black object-contain"
+    />
+  );
+}
+
 export function CoursePage() {
   const { courseId = '' } = useParams<{ courseId: string }>();
   const { user, ready, setLessonDone, claimCertificate } = useAuth();
   const catalog = useCatalog();
   const [params, setParams] = useSearchParams();
   // null: videolar hali so'ralmagan
-  const [videos, setVideos] = useState<Record<string, string> | null>(null);
+  const [videos, setVideos] = useState<Record<string, LessonVideo> | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -61,10 +101,10 @@ export function CoursePage() {
     if (!ready || !ids) return;
     let stale = false;
     // Ruxsati yo'q darslarning videosini server umuman qaytarmaydi
-    void supabase.from('lesson_videos').select('lesson_id, youtube_id').in('lesson_id', ids.split(',')).then(({ data, error }) => {
+    void supabase.from('lesson_videos').select('lesson_id, youtube_id, file_path').in('lesson_id', ids.split(',')).then(({ data, error }) => {
       if (stale) return;
       setFailed(Boolean(error));
-      setVideos(Object.fromEntries((data ?? []).map((v) => [v.lesson_id, v.youtube_id])));
+      setVideos(Object.fromEntries((data ?? []).map((v) => [v.lesson_id, v])));
     });
     return () => { stale = true; };
   }, [ready, ids, user?.id, member]);
@@ -128,10 +168,12 @@ export function CoursePage() {
           <div className="l-in mt-8 grid items-start gap-5 lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] lg:gap-7">
             <section id="dars" aria-label="Dars" className="scroll-mt-20">
               <div className="l-panel relative aspect-video overflow-hidden rounded-3xl">
-                {video ? (
+                {video?.file_path ? (
+                  <FilePlayer key={video.file_path} path={video.file_path} title={lesson.title} />
+                ) : video ? (
                   <iframe
-                    key={video} title={lesson.title} className="absolute inset-0 h-full w-full"
-                    src={`https://www.youtube-nocookie.com/embed/${video}?rel=0`}
+                    key={video.youtube_id} title={lesson.title} className="absolute inset-0 h-full w-full"
+                    src={`https://www.youtube-nocookie.com/embed/${video.youtube_id}?rel=0`}
                     allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
                   />
                 ) : (

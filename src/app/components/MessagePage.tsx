@@ -5,6 +5,11 @@ import '../styles/premium.css';
 
 interface Props { title: string; text: string; to: string; action: string; children?: ReactNode }
 
+/** Ro'yxatda yo'q har qanday manzil */
+export const NotFound = () => (
+  <MessagePage title="Sahifa topilmadi" text="Bu manzilda sahifa yo'q yoki u hali tayyor emas." to="/" action="Bosh sahifaga qaytish" />
+);
+
 /** "Topilmadi" yoki "hali tayyor emas" kabi holatlar uchun sahifa. */
 export function MessagePage({ title, text, to, action, children }: Props) {
   return (

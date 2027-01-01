@@ -1,14 +1,13 @@
 import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router';
-import { ArrowDown, ArrowUp, Check, Pencil, Phone, Search, Trash2 } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { ArrowDown, ArrowUp, Check, ExternalLink, FileVideo, Pencil, Phone, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatPrice } from '../components/courseMeta';
 import { Header } from '../components/Header';
-import { MessagePage } from '../components/MessagePage';
 import { Waiting } from '../components/Waiting';
-import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
-import { CourseState, Enrollment, Lesson, supabase, youtubeId } from '../lib/supabase';
+import { CourseState, Enrollment, Lesson, LessonVideo, supabase, youtubeId } from '../lib/supabase';
+import { MAX_FILE, megabytes, prepareVideo, removeVideo, STORAGE_LIMIT, uploadVideo, VideoError, VideoProblem } from '../lib/video';
 import { Direction, DIRECTIONS, Logo } from './Courses';
 import '../styles/premium.css';
 
@@ -21,6 +20,12 @@ const styles = `
 .ad-pick[aria-pressed='true'] .ad-star > * { transform: rotate(-45deg); }
 .ad-dial { scrollbar-width: none; }
 .ad-dial::-webkit-scrollbar { display: none; }
+.ad-drop { border: 2px dashed #A9B6D3; transition: background-color .3s ease, border-color .3s ease; }
+.ad-drop:hover, .ad-drop.is-over { background: #E9EFFA; border-color: #2443A8; }
+.ad-drop:focus-within { border-color: #2443A8; box-shadow: 0 0 0 4px #C9D7F7; }
+.ad-drop.is-over .ad-star { transform: rotate(45deg) scale(1.1); }
+.ad-drop .ad-star { transition: transform .6s ${EASE}; }
+.ad-drop.is-over .ad-star > * { transform: rotate(-45deg); }
 .ad-switch { transition: background-color .3s ease; }
 .ad-switch > span { transition: transform .4s ${EASE}; }
 .premium .ad-input:focus-visible { outline: none; border-color: #2443A8; box-shadow: 0 0 0 4px #C9D7F7; }
@@ -44,16 +49,12 @@ const TABS = [
   { id: 'oquvchilar', name: "O'quvchilar" },
 ] as const;
 
-/** Sahifani ko'rsatish shunchaki qulaylik. Haqiqiy himoya bazada: admin bo'lmaganga server ma'lumot bermaydi. */
 export function Admin() {
-  const { user, ready } = useAuth();
   const catalog = useCatalog();
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.id === params.get('bolim'))?.id ?? 'arizalar';
 
-  if (!ready || !catalog.ready) return <Waiting />;
-  if (!user) return <Navigate to="/login?next=/admin" replace />;
-  if (!user.isAdmin) return <MessagePage title="Bu sahifa faqat adminlar uchun" text="Admin hisobingiz bo'lsa, chiqib, o'sha hisob bilan kiring." to="/" action="Bosh sahifaga qaytish" />;
+  if (!catalog.ready) return <Waiting />;
 
   return (
     <div className="premium min-h-screen" style={{ background: '#E9EFFA' }}>
@@ -228,6 +229,7 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
   return (
     <section aria-labelledby="settings" className="rounded-3xl bg-white p-5 sm:p-7 lg:sticky lg:top-20">
       <h2 id="settings" className="text-2xl font-extrabold tracking-tight">{direction.name} sozlamalari</h2>
+      {count > 0 && <Link to={`/course/${direction.id}`} className="mt-2 inline-flex items-center gap-2 font-semibold text-[#2443A8] underline-offset-4 hover:underline"><ExternalLink aria-hidden="true" className="h-4 w-4" />Kurs sahifasini ko'rish</Link>}
       <div className="mt-3">
         <Switch
           checked={course.is_open} disabled={busy || (!count && !course.is_open)} title="Kurs ochiq"
@@ -258,7 +260,9 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
 
 function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson[] }) {
   const { reload } = useCatalog();
-  const [videos, setVideos] = useState<Record<string, string>>({});
+  const [videos, setVideos] = useState<Record<string, LessonVideo>>({});
+  const [working, setWorking] = useState(false);
+  const [used, setUsed] = useState<number | null>(null);
   const [editing, setEditing] = useState<Lesson | null>(null);
   const [removing, setRemoving] = useState('');
   const [busy, setBusy] = useState(false);
@@ -266,9 +270,12 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
   const ids = lessons.map((l) => l.id).join(',');
 
   const loadVideos = useCallback(async () => {
-    if (!ids) return;
-    const { data } = await supabase.from('lesson_videos').select('lesson_id, youtube_id').in('lesson_id', ids.split(','));
-    if (data) setVideos(Object.fromEntries(data.map((v) => [v.lesson_id, v.youtube_id])));
+    const space = supabase.rpc('video_storage_used').then(({ data }) => { if (typeof data === 'number') setUsed(data); });
+    if (ids) {
+      const { data } = await supabase.from('lesson_videos').select('lesson_id, youtube_id, file_path').in('lesson_id', ids.split(','));
+      if (data) setVideos(Object.fromEntries(data.map((v) => [v.lesson_id, v])));
+    }
+    await space;
   }, [ids]);
   useEffect(() => { void loadVideos(); }, [loadVideos]);
 
@@ -288,6 +295,8 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
     if (error || !data.length) failed();
     else {
       if (editing?.id === lesson.id) setEditing(null);
+      const path = videos[lesson.id]?.file_path;
+      if (path) await removeVideo(path);
       await reload();
       toast.success("Dars o'chirildi");
     }
@@ -304,7 +313,7 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
     <div className="grid gap-5">
       <div ref={formRef}>
         <LessonForm
-          key={editing?.id ?? 'new'} direction={direction} lesson={editing} video={editing ? videos[editing.id] : undefined} number={lessons.length + 1}
+          key={editing ? `${editing.id}-${editing.id in videos}` : 'new'} direction={direction} lesson={editing} video={editing ? videos[editing.id] : undefined} number={lessons.length + 1} used={used} onBusy={setWorking}
           onCancel={() => setEditing(null)}
           onSaved={async () => { setEditing(null); await Promise.all([reload(), loadVideos()]); }}
         />
@@ -315,10 +324,10 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
           <ol>
             {lessons.map((l, i) => (
               <li key={l.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-3 ${editing?.id === l.id ? 'bg-[#E3EAF6]' : ''}`}>
-                <Thumb id={videos[l.id]} direction={direction} className="w-28 sm:w-36" />
+                <Thumb id={videos[l.id]?.youtube_id} direction={direction} className="w-28 sm:w-36" />
                 <div className="min-w-[9rem] flex-1">
                   <p className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">{i + 1}. {l.title}</p>
-                  {l.is_free && <p className="font-semibold text-[#0B7673]">Hammaga bepul</p>}
+                  <p className="text-[#56617F]">{videos[l.id]?.file_path ? 'Yuklangan fayl' : videos[l.id] ? 'YouTube' : "Video yo'q"}{l.is_free && <span className="font-semibold text-[#0B7673]">, hammaga bepul</span>}</p>
                 </div>
                 {removing === l.id ? (
                   <div className="flex items-center gap-2">
@@ -327,10 +336,10 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
                   </div>
                 ) : (
                   <div className="flex">
-                    <button type="button" disabled={busy || i === 0} onClick={() => void move(i, -1)} aria-label={`${l.title}: yuqoriga`} title="Yuqoriga" className={iconButton}><ArrowUp className="h-5 w-5" /></button>
-                    <button type="button" disabled={busy || i === lessons.length - 1} onClick={() => void move(i, 1)} aria-label={`${l.title}: pastga`} title="Pastga" className={iconButton}><ArrowDown className="h-5 w-5" /></button>
-                    <button type="button" disabled={busy} onClick={() => edit(l)} aria-label={`${l.title}: o'zgartirish`} title="O'zgartirish" className={iconButton}><Pencil className="h-5 w-5" /></button>
-                    <button type="button" disabled={busy} onClick={() => setRemoving(l.id)} aria-label={`${l.title}: o'chirish`} title="O'chirish" className={`${iconButton} text-[#B02A22]`}><Trash2 className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy || working || i === 0} onClick={() => void move(i, -1)} aria-label={`${l.title}: yuqoriga`} title="Yuqoriga" className={iconButton}><ArrowUp className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy || working || i === lessons.length - 1} onClick={() => void move(i, 1)} aria-label={`${l.title}: pastga`} title="Pastga" className={iconButton}><ArrowDown className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy || working} onClick={() => edit(l)} aria-label={`${l.title}: o'zgartirish`} title="O'zgartirish" className={iconButton}><Pencil className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy || working} onClick={() => setRemoving(l.id)} aria-label={`${l.title}: o'chirish`} title="O'chirish" className={`${iconButton} text-[#B02A22]`}><Trash2 className="h-5 w-5" /></button>
                   </div>
                 )}
               </li>
@@ -343,7 +352,7 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
 }
 
 /** Videoning YouTube'dagi rasmi, bo'lmasa kurs belgisi */
-function Thumb({ id, direction, className }: { id?: string; direction: Direction; className: string }) {
+function Thumb({ id, direction, className }: { id?: string | null; direction: Direction; className: string }) {
   return (
     <span className={`relative flex aspect-video shrink-0 items-center justify-center overflow-hidden rounded-xl ${className}`} style={{ background: direction.room, color: direction.ink } as CSSProperties}>
       <Logo direction={direction} className="h-1/2 w-1/2" />
@@ -352,66 +361,178 @@ function Thumb({ id, direction, className }: { id?: string; direction: Direction
   );
 }
 
-interface LessonFormProps { direction: Direction; lesson: Lesson | null; video?: string; number: number; onCancel: () => void; onSaved: () => Promise<void> }
+interface LessonFormProps {
+  direction: Direction;
+  lesson: Lesson | null;
+  video?: LessonVideo;
+  number: number;
+  /** Omborda band joy, bayt. null: hali noma'lum */
+  used: number | null;
+  onBusy: (busy: boolean) => void;
+  onCancel: () => void;
+  onSaved: () => Promise<void>;
+}
 
-function LessonForm({ direction, lesson, video, number, onCancel, onSaved }: LessonFormProps) {
+const PROBLEMS: Record<Exclude<VideoProblem, 'cancelled'>, string> = {
+  unreadable: "Bu faylni ochib bo'lmadi. MP4, MOV, MKV yoki WebM videoni tanlang.",
+  too_long: "Video juda uzun, 50 MB ga sifatli sig'maydi. Uni 20 daqiqadan qisqa qismlarga bo'ling yoki YouTube'ga yuklab, havolasini qo'ying.",
+  unsupported: "Brauzer bu videoni siqa olmadi. Chrome yoki Edge'ning yangi versiyasida urinib ko'ring yoki YouTube havolasini qo'ying.",
+  upload_failed: "Video yuklanmadi. Internetni va ombordagi bo'sh joyni tekshirib, qayta urinib ko'ring.",
+};
+
+function LessonForm({ direction, lesson, video, number, used, onBusy, onCancel, onSaved }: LessonFormProps) {
   const [title, setTitle] = useState(lesson?.title ?? '');
-  const [link, setLink] = useState(video ? `https://youtu.be/${video}` : '');
+  const [source, setSource] = useState<'file' | 'youtube'>(video?.youtube_id ? 'youtube' : 'file');
+  const [link, setLink] = useState(video?.youtube_id ? `https://youtu.be/${video.youtube_id}` : '');
+  const [file, setFile] = useState<File | null>(null);
   const [free, setFree] = useState(lesson?.is_free ?? false);
   const [submitted, setSubmitted] = useState(false);
+  const [over, setOver] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [stage, setStage] = useState<{ name: string; part: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const abort = useRef<AbortController | null>(null);
+
   const id = youtubeId(link);
-  const linkError = link.trim() && !id ? "Bu YouTube videosining havolasi emas. Videoni ochib, \"Ulashish\" tugmasidan nusxa oling." : submitted && !id ? 'Video havolasini kiriting' : '';
+  const kept = source === 'file' && !file ? video?.file_path ?? null : null;
   const titleError = submitted && !title.trim() ? 'Dars nomini yozing' : '';
+  const linkError = link.trim() && !id ? "Bu YouTube videosining havolasi emas. Videoni ochib, \"Ulashish\" tugmasidan nusxa oling." : submitted && !id ? 'Video havolasini kiriting' : '';
+  const fileError = problem || (submitted && !file && !kept ? 'Video faylni tanlang' : '');
+
+  // Boshqa kurs yoki bo'limga o'tilsa, yuklash to'xtaydi
+  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => {
+    onBusy(busy);
+    if (!busy) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [busy, onBusy]);
+
+  const choose = (next?: File) => {
+    if (!next) return;
+    setProblem('');
+    setFile(next);
+    if (!title.trim()) setTitle(next.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200));
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (!title.trim() || !id) {
-      document.getElementById(!title.trim() ? 'lesson-title' : 'lesson-link')?.focus();
+    if (!title.trim() || (source === 'youtube' ? !id : !file && !kept)) {
+      document.getElementById(!title.trim() ? 'lesson-title' : source === 'youtube' ? 'lesson-link' : 'lesson-file')?.focus();
       return;
     }
+    const controller = new AbortController();
+    abort.current = controller;
     setBusy(true);
-    const { error } = await supabase.rpc('save_lesson', { p_id: lesson?.id ?? null, p_course: direction.id, p_title: title.trim(), p_youtube: id, p_free: free });
-    if (error) failed();
-    else {
-      await onSaved();
-      toast.success(lesson ? 'Dars saqlandi' : "Dars qo'shildi");
-      if (!lesson) {
-        setTitle('');
-        setLink('');
-        setFree(false);
-        setSubmitted(false);
-        titleRef.current?.focus({ preventScroll: true });
+    setProblem('');
+    let uploaded: string | null = null;
+    try {
+      if (source === 'file' && file) {
+        setStage({ name: 'Video tekshirilmoqda', part: 0 });
+        const ready = await prepareVideo(file, (part) => setStage({ name: 'Video siqilmoqda', part }), controller.signal);
+        setStage({ name: 'Yuklanmoqda', part: 0 });
+        uploaded = await uploadVideo(ready, (part) => setStage({ name: 'Yuklanmoqda', part }), controller.signal);
       }
+      const path = source === 'file' ? uploaded ?? kept : null;
+      const { error } = await supabase.rpc('save_lesson', { p_id: lesson?.id ?? null, p_course: direction.id, p_title: title.trim(), p_youtube: source === 'youtube' ? id : null, p_free: free, p_file: path });
+      if (error) {
+        if (uploaded) await removeVideo(uploaded);
+        failed();
+      } else {
+        // Almashtirilgan eski fayl joy egallab turmasin
+        if (video?.file_path && video.file_path !== path) await removeVideo(video.file_path);
+        await onSaved();
+        toast.success(lesson ? 'Dars saqlandi' : "Dars qo'shildi");
+        if (!lesson) {
+          setTitle('');
+          setLink('');
+          setFile(null);
+          setFree(false);
+          setSubmitted(false);
+          titleRef.current?.focus({ preventScroll: true });
+        }
+      }
+    } catch (error) {
+      const kind = error instanceof VideoError ? error.problem : 'upload_failed';
+      if (kind !== 'cancelled') setProblem(PROBLEMS[kind]);
     }
+    setStage(null);
     setBusy(false);
   };
 
   return (
     <form onSubmit={(e) => void submit(e)} noValidate className="rounded-3xl bg-white p-5 sm:p-7">
       <h2 className="text-2xl font-extrabold tracking-tight">{lesson ? "Darsni o'zgartirish" : "Yangi dars qo'shish"}</h2>
-      <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-6">
-        <div className="grid gap-4">
-          <div>
-            <label htmlFor="lesson-title" className="mb-2 block font-semibold">Dars nomi</label>
-            <input ref={titleRef} id="lesson-title" autoComplete="off" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={lesson ? '' : `${number}-dars mavzusi`} aria-invalid={!!titleError} aria-describedby="lesson-title-error" className={input} />
-            {titleError && <p id="lesson-title-error" className="mt-2 font-medium text-[#B02A22]">{titleError}</p>}
+      <fieldset disabled={busy} className="mt-5 grid min-w-0 gap-5">
+        <div>
+          <label htmlFor="lesson-title" className="mb-2 block font-semibold">Dars nomi</label>
+          <input ref={titleRef} id="lesson-title" autoComplete="off" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={lesson ? '' : `${number}-dars mavzusi`} aria-invalid={!!titleError} aria-describedby="lesson-title-error" className={input} />
+          {titleError && <p id="lesson-title-error" className="mt-2 font-medium text-[#B02A22]">{titleError}</p>}
+        </div>
+        <div>
+          <div role="group" aria-label="Video qayerdan" className="grid grid-cols-2 gap-1 rounded-full bg-[#E3EAF6] p-1 sm:w-96">
+            {([['file', 'Kompyuterdan'], ['youtube', 'YouTube']] as const).map(([value, name]) => (
+              <button key={value} type="button" aria-pressed={source === value} onClick={() => setSource(value)} className={`h-12 rounded-full text-lg font-bold transition-colors duration-300 ${source === value ? 'bg-[#101B4D] text-white' : 'hover:bg-[#CBD6EA]'}`}>{name}</button>
+            ))}
           </div>
-          <div>
-            <label htmlFor="lesson-link" className="mb-2 block font-semibold">YouTube havolasi</label>
-            <input id="lesson-link" type="url" inputMode="url" autoComplete="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/..." aria-invalid={!!linkError} aria-describedby="lesson-link-error" className={input} />
-            {linkError && <p id="lesson-link-error" className="mt-2 font-medium text-[#B02A22]">{linkError}</p>}
+          {source === 'file' ? (
+            <>
+              <label
+                onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+                onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) choose(e.dataTransfer.files[0]); }}
+                className={`ad-drop mt-3 flex items-center gap-5 rounded-3xl p-5 sm:p-7 ${busy ? '' : 'cursor-pointer'} ${over ? 'is-over' : ''}`}
+              >
+                <input id="lesson-file" type="file" accept="video/*,.mkv" aria-describedby="lesson-file-note" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} className="sr-only" />
+                <span aria-hidden="true" className="ad-star flex h-20 w-20 shrink-0 items-center justify-center" style={{ background: direction.room, color: direction.ink }}>{file || kept ? <FileVideo className="h-8 w-8" /> : <Upload className="h-8 w-8" />}</span>
+                <span className="min-w-0">
+                  <span className="block text-lg font-bold leading-snug [overflow-wrap:anywhere]">{file ? file.name : kept ? 'Yuklangan video turibdi' : 'Videoni shu yerga tashlang yoki tanlang'}</span>
+                  <span id="lesson-file-note" className="mt-1 block leading-snug text-[#56617F]">
+                    {file ? `${megabytes(file.size)}${file.size > MAX_FILE ? ", yuklashdan oldin o'zi siqiladi" : ''}` : kept ? 'Almashtirish uchun yangi faylni tanlang' : '50 MB dan kattasi yuklashdan oldin shu kompyuterda siqiladi'}
+                  </span>
+                </span>
+              </label>
+              {fileError && <p role="alert" className="mt-2 font-medium text-[#B02A22]">{fileError}</p>}
+              {used !== null && (
+                <div className="mt-4">
+                  <div className="h-2 overflow-hidden rounded-full bg-[#E3EAF6]"><div className={`h-full rounded-full ${used > STORAGE_LIMIT * 0.85 ? 'bg-[#B02A22]' : 'bg-[#17A3A0]'}`} style={{ width: `${Math.min(100, (used / STORAGE_LIMIT) * 100)}%` }} /></div>
+                  <p className="mt-2 text-[15px] text-[#56617F]">Videolar ombori: 1 GB dan {megabytes(used)} band{used > STORAGE_LIMIT * 0.85 && ". Joy tugayapti, yangi darslarni YouTube orqali qo'shing."}</p>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="mt-3 grid gap-5 sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-6">
+              <div>
+                <label htmlFor="lesson-link" className="mb-2 block font-semibold">YouTube havolasi</label>
+                <input id="lesson-link" type="url" inputMode="url" autoComplete="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/..." aria-invalid={!!linkError} aria-describedby="lesson-link-error" className={input} />
+                {linkError && <p id="lesson-link-error" className="mt-2 font-medium text-[#B02A22]">{linkError}</p>}
+              </div>
+              <Thumb key={id} id={id} direction={direction} className="w-full self-start" />
+            </div>
+          )}
+        </div>
+        <Switch checked={free} onChange={setFree} disabled={busy} title="Hammaga bepul" text="Yozilmagan odam ham shu darsni ko'ra oladi" />
+      </fieldset>
+      {stage ? (
+        <div className="mt-4 rounded-3xl bg-[#101B4D] p-5 text-white sm:p-6">
+          <div className="flex items-center justify-between gap-4">
+            <p role="status" className="text-lg font-bold">{stage.name}</p>
+            <p className="text-3xl font-extrabold tabular-nums tracking-tight">{Math.round(stage.part * 100)}%</p>
+          </div>
+          <div className="mt-3 h-3 overflow-hidden rounded-full bg-[#2A3A80]"><div className="h-full rounded-full bg-[#F4B942] transition-[width] duration-300" style={{ width: `${stage.part * 100}%` }} /></div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[#D5DFF7]">Tugaguncha bu sahifadan chiqmang</p>
+            <button type="button" onClick={() => abort.current?.abort()} className="h-11 rounded-full bg-[#2A3A80] px-5 font-bold transition-colors hover:bg-[#3A4C9C]">To'xtatish</button>
           </div>
         </div>
-        <Thumb key={id} id={id ?? undefined} direction={direction} className="w-full self-start sm:mt-8" />
-      </div>
-      <div className="mt-2"><Switch checked={free} onChange={setFree} title="Hammaga bepul" text="Yozilmagan odam ham shu darsni ko'ra oladi" /></div>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button type="submit" disabled={busy} className={primary}>{busy ? 'Saqlanmoqda...' : lesson ? 'Saqlash' : "Darsni qo'shish"}</button>
-        {lesson && <button type="button" onClick={onCancel} className={quiet}>Bekor qilish</button>}
-      </div>
+      ) : (
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button type="submit" disabled={busy} className={primary}>{busy ? 'Saqlanmoqda...' : lesson ? 'Saqlash' : "Darsni qo'shish"}</button>
+          {lesson && <button type="button" disabled={busy} onClick={onCancel} className={quiet}>Bekor qilish</button>}
+        </div>
+      )}
     </form>
   );
 }

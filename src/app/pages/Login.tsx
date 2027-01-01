@@ -31,12 +31,12 @@ export function Login() {
   const { search } = useLocation();
   const navigate = useNavigate();
 
-  // Naqsh yonib bo'lgach, bosh sahifaga o'tadi
+  // Naqsh yonib bo'lgach, o'quvchi bosh sahifaga, admin boshqaruvga o'tadi
   useEffect(() => {
     if (!done) return;
-    const id = window.setTimeout(() => navigate(nextPath(search, '/')), welcomeDelay());
+    const id = window.setTimeout(() => navigate(nextPath(search, user?.isAdmin ? '/admin' : '/')), welcomeDelay());
     return () => window.clearTimeout(id);
-  }, [done, navigate, search]);
+  }, [done, navigate, search, user?.isAdmin]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

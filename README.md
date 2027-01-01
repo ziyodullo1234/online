@@ -13,7 +13,7 @@
   ## Backend (Supabase)
 
   1. Supabase'da yangi loyiha oching.
-  2. SQL Editor'da `supabase/migrations/20270101000000_init.sql` faylini to'liq ishga tushiring.
+  2. SQL Editor'da `supabase/migrations` papkasidagi fayllarni nomi tartibida, birma-bir ishga tushiring.
   3. Project URL va publishable kalitni `src/app/lib/supabase.ts` ga yozing. Secret kalitni hech qayerga yozmang.
   4. Authentication > URL Configuration: Site URL ga sayt manzilini, Redirect URLs ga `<sayt manzili>/forgot-password` ni yozing.
   5. Saytda ro'yxatdan o'ting, keyin SQL Editor'da o'zingizni admin qiling:

@@ -9,6 +9,8 @@ const PUBLISHABLE_KEY = 'sb_publishable_3lSaiY1bJt9HcM6ktTxd3g_KmuS6CH1';
 const url = import.meta.env.VITE_SUPABASE_URL || PROJECT_URL;
 const key = import.meta.env.VITE_SUPABASE_KEY || PUBLISHABLE_KEY;
 
+export { url as projectUrl, key as publishableKey };
+
 /** false bo'lsa server hali ulanmagan: sahifalar ochiladi, lekin kirish va yozilish ishlamaydi */
 export const connected = Boolean(url && key);
 export const supabase = createClient(url || 'http://localhost', key || 'ulanmagan');
@@ -28,6 +30,9 @@ export interface Enrollment {
   created_at: string;
 }
 export interface CertificateRow { serial: number; course_id: string; name: string; teacher: string; issued_at: string }
+
+/** Bittasi doim bo'sh: dars yo YouTube'dan, yo kompyuterdan yuklangan */
+export interface LessonVideo { lesson_id: string; youtube_id: string | null; file_path: string | null }
 
 /** YouTube havolasidan video raqamini ajratadi. Topilmasa null. */
 export const youtubeId = (value: string) => {
