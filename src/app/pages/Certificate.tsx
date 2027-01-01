@@ -3,7 +3,7 @@ import { Link, Navigate, useParams } from 'react-router';
 import { ArrowRight, Check, Download, ImageDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { Header } from '../components/Header';
-import { CertificateData, drawCertificate, formatDate, H, RINGS, SCALE, W } from '../components/certificateImage';
+import { CertificateData, drawCertificate, formatDate, formatSerial, H, RINGS, SCALE, W } from '../components/certificateImage';
 import { MessagePage } from '../components/MessagePage';
 import { Waiting } from '../components/Waiting';
 import { makeLayers, starShape } from '../components/rosette';
@@ -191,7 +191,7 @@ export function Certificate() {
     if (claimable && !asked) void claimCertificate(courseId).finally(() => setAsked(true));
   }, [claimable, asked, courseId, claimCertificate]);
 
-  const canvasRef = usePaper(certificate && course ? { name: certificate.name, course: course.name, about: course.about, instructor: certificate.teacher, date: formatDate(certificate.issued_at), badge: `Raqami ${certificate.serial}` } : null);
+  const canvasRef = usePaper(certificate && course ? { name: certificate.name, course: course.name, about: course.about, instructor: certificate.teacher, date: formatDate(certificate.issued_at), badge: formatSerial(certificate.serial) } : null);
 
   if (!course) {
     return <MessagePage title="Sertifikat topilmadi" text="Bunday kurs yo'q yoki havola eskirgan." to="/courses" action="Kurslarni ko'rish" />;
@@ -248,7 +248,7 @@ export function Certificate() {
           <div className="c-paper relative rounded-lg sm:rounded-2xl">
             <canvas
               ref={canvasRef} width={W * SCALE} height={H * SCALE} role="img"
-              aria-label={`Sertifikat: ${certificate.name}, ${course.name}, ${formatDate(certificate.issued_at)}, raqami ${certificate.serial}`}
+              aria-label={`Sertifikat: ${certificate.name}, ${course.name}, ${formatDate(certificate.issued_at)}, seriyasi ${formatSerial(certificate.serial)}`}
               className="block h-auto w-full rounded-lg sm:rounded-2xl"
             />
             <Seal name={certificate.name} />

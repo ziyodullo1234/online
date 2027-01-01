@@ -7,7 +7,7 @@ export const H = 840;
 export const SCALE = 2;
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
-export interface CertificateData { name: string; course: string; about: string; instructor: string; date: string; /** Peshtoq ostidagi yozuv */ badge: string }
+export interface CertificateData { name: string; course: string; about: string; instructor: string; date: string; /** Ravoq ostidagi yozuv: seriya yoki "Namuna" */ badge: string }
 
 const LAPIS = '#14235C';
 const SAFFRON = '#F4B942';
@@ -126,14 +126,15 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   ctx.font = '800 36px Onest, system-ui, sans-serif';
   ctx.fillText(initials, cx, cy + 13);
 
-  // Raqam ravoq ostida
-  ctx.fillStyle = SAFFRON;
-  ctx.beginPath();
-  ctx.roundRect(cx - 104, 704, 208, 68, 34);
-  ctx.fill();
-  ctx.fillStyle = '#101B3F';
-  ctx.font = '800 27px Onest, system-ui, sans-serif';
-  ctx.fillText(data.badge, cx, 748);
+  // Seriya ravoq ostida: ikki yonida kichik yulduz
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '800 36px Onest, system-ui, sans-serif';
+  ctx.letterSpacing = '3px';
+  const half = ctx.measureText(data.badge).width / 2;
+  ctx.fillText(data.badge, cx + 1.5, 752);
+  ctx.letterSpacing = '0px';
+  drawStar(ctx, cx - half - 30, 739, 10, SAFFRON);
+  drawStar(ctx, cx + half + 30, 739, 10, SAFFRON);
   ctx.textAlign = 'left';
 
   // Chap tomon: matn
@@ -189,3 +190,6 @@ export const formatDate = (iso: string) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-yil ${d.getDate()}-${MONTHS[d.getMonth()]}`;
 };
+
+/** Bazadagi tartib raqami seriyaga aylanadi: 1001 -> AC 0001001 */
+export const formatSerial = (serial: number | string) => `AC ${String(serial).padStart(7, '0')}`;

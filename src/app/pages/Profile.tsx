@@ -7,6 +7,7 @@ import { Header } from '../components/Header';
 import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
+import { formatSerial } from '../components/certificateImage';
 import { Direction, DIRECTIONS, Logo } from './Courses';
 import { Game, GAMES } from './Games';
 import { Enrollment } from '../lib/supabase';
@@ -764,7 +765,7 @@ export function Profile() {
                         <span className="text-[9cqw] font-extrabold leading-none tracking-[-0.04em]">Sertifikat</span>
                         <span className="mt-[4cqw] text-[5cqw] font-extrabold leading-tight tracking-tight text-[#2443A8] [overflow-wrap:anywhere]">{course.holder}</span>
                         <span className="mt-[1.5cqw] text-[max(.875rem,3.4cqw)] font-semibold leading-snug">{course.name} kursi</span>
-                        <span className="mt-auto text-[max(.875rem,3cqw)] text-[#56617F]">{course.serial}-raqam</span>
+                        <span className="mt-auto text-[max(.875rem,3cqw)] text-[#56617F]">{formatSerial(course.serial)}</span>
                       </span>
                       <span aria-hidden="true" className="relative bg-[#14235C]" style={{ backgroundImage: LEAF, backgroundSize: '15cqw' }}>
                         <span className="absolute left-1/2 top-1/2 -ml-[21cqw] -mt-[21cqw] h-[42cqw] w-[42cqw]"><Seal name={course.holder} initials={initialsOf(course.holder)} /></span>
