@@ -1,7 +1,7 @@
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
-import { ArrowRight, Lock, Pause, Phone, Play } from 'lucide-react';
+import { Lock, Pause, Phone, Play } from 'lucide-react';
 import { formatPrice } from '../components/courseMeta';
 import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
@@ -75,6 +75,9 @@ const tiles = (fill: string, hole: string) => {
 };
 const LEAF = tiles('#2443A8', '#1A2A6B');
 const BAND = tiles('#F7C75F', '#F4B942');
+const SPANDREL = tiles('#3158CC', '#17A3A0');
+/** Peshtoq tepasidagi bezak: uch rangli yulduzlar qatori */
+const FRIEZE = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='168' height='56'>${['#17A3A0', '#F4B942', '#3158CC'].map((fill, i) => `<g transform='translate(${i * 56 + 28} 28)'><polygon points='${starPoints(27, 0).map((q) => q.join(',')).join(' ')}' fill='${fill}'/><polygon points='${starPoints(11, 0).map((q) => q.join(',')).join(' ')}' fill='#101B4D'/></g>`).join('')}</svg>`)}")`;
 
 const soonStyles = `
 .s-tiles { position: absolute; inset: 0; background-size: 96px 96px; background-position: center top; }
@@ -179,12 +182,12 @@ export function CourseGate({ direction, open }: { direction: Direction; open: bo
 
 /* ---------- Yopiq kurslar: to'lov va tasdiqdan keyin ochiladi ---------- */
 
-const ACCESS: Record<Access, { label: string; action: string; short: string }> = {
-  locked: { label: "To'lovdan keyin ochiladi", action: 'Joyni band qilish', short: 'Batafsil' },
-  unpaid: { label: "Joyingiz band. To'lov qiling, admin tasdiqlagach ochiladi", action: "To'lov qilish", short: "To'lash" },
-  rejected: { label: 'Arizangiz tasdiqlanmadi', action: 'Qayta yuborish', short: 'Yozilish' },
-  approved: { label: 'Tasdiqlandi, darslar qo\'shilmoqda', action: "Arizamni ko'rish", short: 'Arizam' },
-  open: { label: 'Siz uchun ochiq', action: "Darslarni ko'rish", short: 'Darslar' },
+const ACCESS: Record<Access, { label: string; action: string }> = {
+  locked: { label: "To'lovdan keyin ochiladi", action: 'Joyni band qilish' },
+  unpaid: { label: "Joyingiz band. To'lov qiling, admin tasdiqlagach ochiladi", action: "To'lov qilish" },
+  rejected: { label: 'Arizangiz tasdiqlanmadi', action: 'Qayta yuborish' },
+  approved: { label: 'Tasdiqlandi, darslar qo\'shilmoqda', action: "Arizamni ko'rish" },
+  open: { label: 'Siz uchun ochiq', action: "Darslarni ko'rish" },
 };
 const TILE_LABEL: Record<Access, string> = { locked: 'Yopiq', unpaid: "To'lov qiling", rejected: 'Rad etildi', approved: 'Qabul qilindi', open: 'Ochiq' };
 
@@ -200,7 +203,6 @@ function useCourseInfo() {
     return {
       state,
       action: listed ? "Videolar ro'yxati" : ACCESS[state].action,
-      short: listed ? 'Videolar' : ACCESS[state].short,
       tile: state === 'locked' && !listed ? "Kursni ko'rish" : listed ? "Videolar ro'yxati" : ACCESS[state].action,
       // Koshin kurs sahifasini ochadi, katta tugma esa to'g'ri yozilishga olib boradi
       page: state === 'open' || state === 'locked' ? link(id) : `/payment/${id}`,
@@ -247,22 +249,45 @@ const showStyles = `
 .c-pick svg { transition: transform .6s ${EASE}; }
 .c-pick[aria-pressed='true'] svg { transform: rotate(-45deg); }
 
-/* Koshinlar: har kurs o'z rangida, naqshi nomidan chiqqan */
-.c-wall { grid-auto-rows: clamp(286px, 78vw, 312px); grid-auto-flow: dense; }
-@media (min-width: 640px) { .c-wall { grid-auto-rows: 350px; } }
-.c-tile { background: var(--room); color: var(--ink); contain: paint; transition: border-radius .7s ${EASE}; }
-/* Nom koshinning eniga sig'adigan eng katta o'lchamda turadi */
+/* Madrasa peshtoqi: har kurs bitta hujra, derazasi o'z rangida yonadi. Tanlovga kirmagani o'chib turadi */
+.c-front { background: #101B4D; }
+.c-frieze { height: 56px; background-image: ${FRIEZE}; background-size: 168px 56px; background-position: center; background-repeat: repeat-x; }
+.c-wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 640px) { .c-wall { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } }
+@media (min-width: 900px) { .c-wall { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1280px) { .c-wall { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .c-cell { container-type: inline-size; }
-.c-title { font-size: min(2.25rem, (100cqw - 2.25rem) / (var(--long) * .6)); }
-.c-cell.is-wide .c-title { font-size: min(3.75rem, (58cqw - 1.25rem) / (var(--long) * .6)); }
-.c-tile .course-rosette { transition: transform 1.4s ${EASE}; }
-.c-mark, .c-more > svg { transition: transform .7s ${EASE}; }
-.c-tile:focus-visible { outline: 4px solid #14235C !important; outline-offset: 3px; }
+.c-tile { --glow: var(--room); --mark: var(--ink); display: flex; flex-direction: column; height: 100%; background: #1A2A6B; color: #fff; }
+.c-tile.is-dark { --glow: #14205A; --mark: #8297DC; color: #B9C7EE; }
+.c-bay { position: relative; display: block; aspect-ratio: 5 / 6; padding: 7% 8% 0; background: #1A2A6B center top / 20% auto; }
+.c-bay::before { content: ''; position: absolute; inset: 0; background: var(--room); opacity: 0; transition: opacity .6s ease; }
+.c-frame { position: relative; display: block; height: 100%; padding: 7px 7px 0; background: #F4B942; clip-path: url(#s-arch-shape); transition: background-color .6s ease; }
+.c-tile.is-dark .c-frame { background: #3A4FA3; }
+.c-niche { position: relative; display: block; height: 100%; overflow: hidden; clip-path: url(#s-arch-shape); background: var(--glow); color: var(--mark); transition: background-color .7s ease, color .7s ease; transition-delay: var(--late, 0ms); }
+.c-halo { position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; translate: -50% -50%; opacity: .55; }
+.c-halo .course-rosette { width: 100%; height: 100%; transition: transform 1.6s ${EASE}; }
+.c-mark { position: absolute; left: 50%; top: 50%; width: 62%; aspect-ratio: 1; translate: -50% -50%; display: flex; align-items: center; justify-content: center; }
+.c-mark > span { position: absolute; inset: 0; background: var(--mark); transition: transform 1s ${EASE}, background-color .7s ease; transition-delay: 0ms, var(--late, 0ms); }
+.c-mark > svg { position: relative; width: 44%; height: 44%; color: var(--glow); transition: color .7s ease; transition-delay: var(--late, 0ms); }
+.c-sill { position: absolute; inset: auto 0 0; display: flex; min-height: 2.25rem; align-items: center; justify-content: center; gap: .4rem; background: var(--mark); color: var(--glow); font-size: 1rem; font-weight: 700; line-height: 1.1; white-space: nowrap; transition: background-color .7s ease, color .7s ease; transition-delay: var(--late, 0ms); }
+/* Yopiq kursda faqat qulf turadi: tasma o'quvchining o'z kurslarini ajratib ko'rsatadi */
+.c-sill.is-plain { background: none; color: var(--mark); }
+/* Nom hujraning eniga sig'adigan eng katta o'lchamda turadi */
+.c-title { font-size: min(1.9rem, (100cqw - 1.75rem) / (var(--long) * .6)); }
+/* Eng kichik telefonlar: uzun narx va holat yozuvi ham sig'adi */
+@container (max-width: 156px) {
+  .c-sill { font-size: .875rem; letter-spacing: -.01em; }
+  .c-sill:not(.is-plain) > svg { display: none; }
+  .c-words { padding-inline: .7rem; }
+  .c-cost { font-size: .9375rem; letter-spacing: -.01em; }
+}
+.c-tile:focus-visible { outline: 4px solid #F4B942 !important; outline-offset: 3px; }
 @media (hover: hover) {
-  .c-tile:hover { border-radius: 2.75rem; }
-  .c-tile:hover .course-rosette { transform: rotate(60deg) scale(1.12); }
-  .c-tile:hover .c-mark { transform: scale(1.14); }
-  .c-tile:hover .c-more > svg { transform: translateX(6px); }
+  .c-tile:hover { --glow: var(--room); --mark: var(--ink); color: #fff; }
+  .c-tile:hover .c-bay::before { opacity: .55; }
+  .c-tile:hover .c-frame { background: #fff; }
+  .c-tile:hover .c-mark > span { transform: rotate(90deg); }
+  .c-tile:hover .course-rosette { transform: rotate(50deg) scale(1.1); }
 }
 .c-goal { transition: background-color .3s ease, color .3s ease; }
 ::view-transition-group(*) { animation-duration: .6s; animation-timing-function: ${EASE}; }
@@ -272,16 +297,11 @@ const showStyles = `
   .c-spin.is-back { animation-duration: 44s; animation-direction: reverse; }
   .c-stage.is-shut .c-spin { animation: none; }
   .c-leaf, .c-seal, .c-emblem { will-change: transform; }
-  @supports (animation-timeline: view()) {
-    .c-tile .course-rosette-layer > g { transform-origin: 200px 200px; animation: c-wind linear both; animation-timeline: view(); }
-    .c-tile .course-rosette-layer:nth-child(even) > g { animation-direction: reverse; }
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .c-doors { display: none; }
-  .c-stage *, .c-tile, .c-tile * { transition: none !important; }
+  .c-stage *, .c-tile, .c-tile *, .c-bay::before { transition: none !important; }
 }
-@keyframes c-wind { from { transform: rotate(-50deg); } to { transform: rotate(50deg); } }
 `;
 
 const SHUT_MS = 560;
@@ -440,7 +460,7 @@ function Showcase() {
   );
 }
 
-/* ---------- Hamma kurslar: rangli koshinlar devori ---------- */
+/* ---------- Hamma kurslar: madrasa peshtoqi, har kurs bitta hujra ---------- */
 
 const GOALS = [
   { id: 'hammasi', name: 'Hammasi', courses: null },
@@ -450,65 +470,74 @@ const GOALS = [
   { id: 'kundalik', name: 'Ish va til', courses: ['excel', 'ingliz-tili'] },
 ] as const;
 
-/** Keng koshinlar qatorlarni bo'sh joysiz to'ldiradi: 4 ustunda ham, telefondagi 2 ustunda ham */
-const isWide = (index: number, total: number) => {
-  if (total === 12) return [0, 5, 6, 11].includes(index);
-  const wide = (4 - (total % 4)) % 4;
-  return wide > 0 && (index === 0 || index > total - wide);
-};
+/** Shu kenglikdan boshlab hamma hujra bitta ekranda ko'rinadi, o'rin almashtirish shart emas */
+const WHOLE = '(min-width: 1280px)';
 
 function Wall() {
   const { access } = useCatalog();
   const infoOf = useCourseInfo();
   const [goal, setGoal] = useDraft<(typeof GOALS)[number]['id']>('kurs-turi', 'hammasi');
+  const [whole, setWhole] = useState(() => window.matchMedia(WHOLE).matches);
+  const [lit, setLit] = useState(prefersReducedMotion); // peshtoq ko'ringanda derazalar birma-bir yonadi
+  const wallRef = useRef<HTMLUListElement>(null);
+  const wanted = (GOALS.find((g) => g.id === goal) ?? GOALS[0]).courses as readonly string[] | null;
+  const matches = useCallback((id: string) => !wanted || wanted.includes(id), [wanted]);
+
+  useEffect(() => {
+    const media = window.matchMedia(WHOLE);
+    const change = () => setWhole(media.matches);
+    media.addEventListener('change', change);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setLit(true);
+      observer.disconnect();
+    }, { rootMargin: '0px 0px -25%' });
+    observer.observe(wallRef.current!);
+    return () => { media.removeEventListener('change', change); observer.disconnect(); };
+  }, []);
+
   const shown = useMemo(() => {
-    const ids = (GOALS.find((g) => g.id === goal) ?? GOALS[0]).courses as readonly string[] | null;
-    const list = ids ? ids.flatMap((id) => DIRECTIONS.filter((d) => d.id === id)) : DIRECTIONS;
-    // O'quvchining o'z kurslari oldinda turadi
-    return [...list].sort((a, b) => Number(access(b.id) !== 'locked') - Number(access(a.id) !== 'locked'));
-  }, [goal, access]);
+    const rank = (id: string) => (whole || matches(id) ? 0 : 2) + (access(id) === 'locked' ? 1 : 0); // o'quvchining o'z kurslari oldinda
+    return [...DIRECTIONS].sort((a, b) => rank(a.id) - rank(b.id));
+  }, [access, matches, whole]);
 
   const choose = (id: typeof goal) => {
-    // Koshinlar sakramaydi, yangi joyiga surilib boradi
-    if (!document.startViewTransition || prefersReducedMotion()) setGoal(id);
+    // Katta ekranda chiroqlar almashadi, kichigida mos kurslar oldinga surilib chiqadi
+    if (whole || !document.startViewTransition || prefersReducedMotion()) setGoal(id);
     else document.startViewTransition(() => flushSync(() => setGoal(id)));
   };
 
   return (
-    <section aria-labelledby="all-title" className="bg-[#F4F7FB] text-[#101B3F]">
-      <div className="mx-auto max-w-[1360px] px-4 py-16 sm:px-10 lg:py-24 2xl:max-w-[1600px]">
+    <section aria-labelledby="all-title" className="c-front text-white">
+      <div aria-hidden="true" className="c-frieze" />
+      <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-12 sm:px-10 lg:pb-24 lg:pt-16 2xl:max-w-[1600px]">
         <h2 id="all-title" className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Nimani o'rganmoqchisiz?</h2>
-        <ol aria-label="Kurs qanday ochiladi" className="mt-8 grid gap-5 md:grid-cols-3 md:gap-8">
-          {ORDER.map((step, i) => (
-            <li key={step.title} className="flex gap-4">
-              <span aria-hidden="true" className="s-star flex h-14 w-14 shrink-0 items-center justify-center bg-[#F4B942] text-xl font-extrabold">{i + 1}</span>
-              <span><strong className="block text-xl font-extrabold leading-snug tracking-tight">{step.title}</strong><span className="mt-0.5 block text-lg leading-snug text-[#56617F]">{step.text}</span></span>
-            </li>
-          ))}
-        </ol>
         <div role="group" aria-label="Yo'nalish" className="c-dial -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0 lg:mt-8">
           {GOALS.map((g) => (
-            <button key={g.id} type="button" aria-pressed={goal === g.id} onClick={() => choose(g.id)} className={`c-goal h-12 shrink-0 rounded-full px-6 text-lg font-bold ${goal === g.id ? 'bg-[#14235C] text-white' : 'bg-[#DCE5F5] hover:bg-[#C3D1EE]'}`}>{g.name}</button>
+            <button key={g.id} type="button" aria-pressed={goal === g.id} onClick={() => choose(g.id)} className={`c-goal h-12 shrink-0 rounded-full px-6 text-lg font-bold ${goal === g.id ? 'bg-[#F4B942] text-[#101B3F]' : 'bg-[#2A3A80] hover:bg-[#3A4FA3]'}`}>{g.name}</button>
           ))}
         </div>
-        <ul className="c-wall mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-8 lg:grid-cols-4">
+        <p role="status" className="sr-only">{DIRECTIONS.filter((d) => matches(d.id)).length} ta kurs mos keldi</p>
+        <ul ref={wallRef} className="c-wall mt-6 lg:mt-8">
           {shown.map((d, i) => {
-            const wide = isWide(i, shown.length);
             const info = infoOf(d.id);
+            const on = lit && matches(d.id);
             return (
-              <li key={d.id} className={`c-cell ${wide ? 'is-wide col-span-2' : ''}`} style={{ viewTransitionName: `kurs-${d.id}` } as CSSProperties}>
-                <Link to={info.page} aria-label={`${[`${d.name}: ${d.about}`, info.count, info.price, ACCESS[info.state].label, info.tile].filter(Boolean).join('. ')}`} className="c-tile relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-4 sm:p-6" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
-                  <span aria-hidden="true" className={`pointer-events-none absolute aspect-square ${wide ? '-right-[6%] top-1/2 w-[62%] -translate-y-1/2 sm:w-[56%]' : '-right-[30%] top-0 -mt-[26%] w-[108%]'}`}>
-                    <CourseRosette name={d.name} className="h-full w-full" depth={6} />
-                    <span className="s-star absolute inset-[27%]" style={{ background: d.room }} />
-                    <span className="c-mark absolute inset-0 flex items-center justify-center"><Logo direction={d} className={wide ? 'h-[27%] w-[27%]' : 'h-[24%] w-[24%]'} /></span>
+              <li key={d.id} className="c-cell" style={{ viewTransitionName: `kurs-${d.id}` } as CSSProperties}>
+                <Link to={info.page} aria-label={[`${d.name}: ${d.about}`, info.count, info.price, ACCESS[info.state].label, info.tile].filter(Boolean).join('. ')} className={`c-tile ${on ? '' : 'is-dark'}`} style={{ '--room': d.room, '--ink': d.ink, '--late': `${i * 55}ms` } as CSSProperties}>
+                  <span aria-hidden="true" className="c-bay" style={{ backgroundImage: SPANDREL }}>
+                    <span className="c-frame">
+                      <span className="c-niche">
+                        <span className="c-halo"><CourseRosette name={d.name} className="" depth={5} /></span>
+                        <span className="c-mark"><span className="s-star" /><Logo direction={d} className="" /></span>
+                        <span className={`c-sill ${info.state === 'locked' ? 'is-plain' : ''}`}>{info.state === 'open' ? <Play className="h-4 w-4 shrink-0" fill="currentColor" strokeWidth={0} /> : <Lock className="h-4 w-4 shrink-0" strokeWidth={2.75} />}{info.state !== 'locked' && TILE_LABEL[info.state]}</span>
+                      </span>
+                    </span>
                   </span>
-                  <span className={`relative flex items-center gap-1 text-[15px] font-bold leading-tight sm:gap-1.5 sm:text-lg ${wide ? '' : 'max-w-[62%] sm:max-w-[52%]'}`}>{info.state === 'open' ? <Play aria-hidden="true" className="h-4 w-4 shrink-0" fill="currentColor" strokeWidth={0} /> : <Lock aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={2.75} />}{TILE_LABEL[info.state]}</span>
-                  <span className={`relative ${wide ? 'max-w-[56%]' : ''}`}>
-                    <span className="c-title block whitespace-nowrap font-extrabold leading-[1.02] tracking-[-0.04em]" style={{ '--long': d.name.length } as CSSProperties}>{d.name}</span>
-                    <span className="mt-1.5 block text-[15px] font-medium leading-snug sm:text-lg">{wide ? <><span className="sm:hidden">{d.about}</span><span className="hidden sm:inline lg:hidden xl:inline">{d.detail}</span><span className="hidden lg:inline xl:hidden">{d.about}</span></> : d.about}</span>
-                    {(info.count || info.price) && <span className={`mt-1.5 block text-[15px] font-bold leading-snug sm:text-lg ${wide ? 'sm:flex sm:gap-3' : ''}`}>{info.count && <span className="block text-lg font-extrabold leading-tight tracking-tight sm:text-xl">{info.count}</span>}{info.price && <span className="block whitespace-nowrap tracking-tight">{info.price}</span>}</span>}
-                    <span className="c-more mt-2.5 flex items-center gap-2 text-[15px] font-bold sm:mt-3 sm:text-lg">{info.short}<ArrowRight aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} /></span>
+                  <span className="c-words block flex-1 px-3.5 pb-5 pt-4">
+                    <span className="c-title block whitespace-nowrap font-extrabold leading-tight tracking-[-0.035em]" style={{ '--long': Math.max(7, d.name.length) } as CSSProperties}>{d.name}</span>
+                    <span className="block text-base font-medium leading-snug text-[#B9C7EE]">{d.about}</span>
+                    {(info.count || info.price) && <span className="c-cost mt-2.5 block text-[17px] font-bold leading-snug"><span className="block">{info.count}</span><span className="block whitespace-nowrap">{info.price}</span></span>}
                   </span>
                 </Link>
               </li>
@@ -520,15 +549,35 @@ function Wall() {
   );
 }
 
+function Order() {
+  return (
+    <section aria-labelledby="order-title" className="bg-[#F4F7FB] text-[#101B3F]">
+      <div className="mx-auto max-w-[1360px] px-5 py-16 sm:px-10 lg:py-24 2xl:max-w-[1600px]">
+        <h2 id="order-title" className="text-3xl font-extrabold leading-tight tracking-[-0.03em] md:text-5xl">Kurs qanday ochiladi</h2>
+        <ol className="mt-8 grid gap-7 md:grid-cols-3 md:gap-8 lg:mt-12">
+          {ORDER.map((step, i) => (
+            <li key={step.title} className="flex gap-5">
+              <span aria-hidden="true" className="s-star flex h-16 w-16 shrink-0 items-center justify-center bg-[#F4B942] text-2xl font-extrabold lg:h-20 lg:w-20 lg:text-3xl">{i + 1}</span>
+              <span className="lg:pt-1.5"><strong className="block text-2xl font-extrabold leading-tight tracking-tight">{step.title}</strong><span className="mt-1.5 block max-w-xs text-lg leading-snug text-[#56617F]">{step.text}</span></span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 export function Courses() {
   return (
     <div className="premium">
       <style>{soonStyles}{showStyles}</style>
+      <ArchShape />
       <Header />
       <main>
         <Showcase />
 
         <Wall />
+        <Order />
 
       <section aria-labelledby="contact-title" className="relative overflow-hidden bg-[#F4B942] text-[#101B3F]">
         <div aria-hidden="true" className="s-tiles" style={{ backgroundImage: BAND }} />
