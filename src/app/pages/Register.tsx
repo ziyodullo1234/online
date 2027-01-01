@@ -1,9 +1,8 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
+import { AuthLayout, Field, FormError, StepStars, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
 import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { nextPath, useAuth } from '../context/AuthContext';
-
 
 // "+998 " tayyor turadi, qolgan raqamlar yozilishi bilan guruhlanadi: +998 90 123 45 67
 const formatPhone = (value: string) => {
@@ -17,7 +16,7 @@ const isPhone = (value: string) => {
 };
 
 const STEPS = [
-  { title: 'Ismingiz nima?', subtitle: 'Yozavering, ismingizdan shaxsiy naqsh chiqadi.' },
+  { title: 'Ismingiz nima?', subtitle: "Yozavering, tepadagi naqsh ismingizga qarab o'zgaradi." },
   { title: "Qanday bog'lanamiz?", subtitle: 'Hisobingizga shu email bilan kirasiz.' },
   { title: "Parol o'ylab toping", subtitle: 'Oxirgi qadam, keyin ichkaridasiz.' },
 ];
@@ -105,7 +104,7 @@ export function Register() {
 
   if (mustConfirm) {
     return (
-      <AuthLayout title="Emailingizni tasdiqlang" subtitle={`${email} manziliga havola yubordik. Uni bosing, keyin hisobingizga kiring.`} panelTitle="Oxirgi qadam" panelText="Xat kelmasa, spam papkasini ham tekshiring." seed={name} lit={10}>
+      <AuthLayout title="Emailingizni tasdiqlang" subtitle={`${email} manziliga havola yubordik. Uni bosing, keyin hisobingizga kiring. Xat kelmasa, spam papkasini ham tekshiring.`} seed={name} lit={10}>
         <Link to={`/login${search}`} className="flex h-16 items-center justify-center rounded-full bg-[#2443A8] text-lg font-bold text-white transition-colors hover:bg-[#14235C]">Kirish sahifasiga o'tish</Link>
       </AuthLayout>
     );
@@ -115,19 +114,10 @@ export function Register() {
     <AuthLayout
       title={step === 1 && firstName ? `${firstName}, qanday bog'lanamiz?` : STEPS[step].title}
       subtitle={STEPS[step].subtitle}
-      panelTitle="Ismingizdan naqsh chiqadi"
-      panelText="U profilingizda turadi. O'yinlarda rekord qo'yib, har bir qatlamini o'zingiz bo'yaysiz."
       seed={name}
       typed={name.length + email.length + phone.length + password.length + confirmPassword.length}
       lit={ready.filter(Boolean).length * 2}
-      above={
-        <div className="mb-5 flex min-h-12 items-center justify-between gap-4">
-          <p className="font-semibold text-[#56617F]">Ro'yxatdan o'tish<span className="sr-only">, {step + 1}-qadam, jami 3 ta</span></p>
-          <span aria-hidden="true" className="flex gap-2">
-            {STEPS.map((_, i) => <span key={i} className="h-3 rounded-full transition-all duration-500" style={{ width: i === step ? 44 : 12, background: i <= step ? '#2443A8' : '#CBD6EA' }} />)}
-          </span>
-        </div>
-      }
+      above={<StepStars step={step} names={['ism', 'aloqa', 'parol']} />}
       welcome={done ? `Xush kelibsiz, ${firstName}` : undefined}
     >
       <form ref={formRef} onSubmit={handleSubmit} noValidate>
@@ -173,7 +163,7 @@ export function Register() {
             </FormError>
           </div>
         )}
-        <div className="mt-8 flex gap-3">
+        <div className="mt-7 flex gap-3">
           {step > 0 && <button type="button" onClick={() => { setError(null); go(step - 1); }} className="h-16 shrink-0 rounded-full bg-[#E3EAF6] px-6 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA] sm:px-8">Orqaga</button>}
           <SubmitButton loading={isLoading} loadingText="Yuborilmoqda...">{step < 2 ? 'Davom etish' : 'Hisob ochish'}</SubmitButton>
         </div>
@@ -185,7 +175,7 @@ export function Register() {
           <Link to="/privacy" target="_blank" className="underline underline-offset-2 hover:text-[#101B3F]">maxfiylik siyosatiga</Link> rozilik bildirasiz.
         </p>
       )}
-      <p className="mt-8 text-center text-lg text-[#56617F]">
+      <p className="mt-6 text-center text-lg text-[#56617F]">
         Hisobingiz bormi? <Link to={`/login${search}`} className="font-semibold text-[#2443A8] underline underline-offset-4">Kiring</Link>
       </p>
     </AuthLayout>

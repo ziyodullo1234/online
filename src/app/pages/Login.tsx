@@ -63,15 +63,13 @@ export function Login() {
   return (
     <AuthLayout
       title="Kirish"
-      subtitle="Email va parolingizni kiriting."
-      panelTitle="Qaytganingizdan xursandmiz"
-      panelText="Kurslaringiz, rekordlaringiz va naqshingiz sizni kutib turibdi."
+      subtitle="Kurslaringiz va rekordlaringiz sizni kutib turibdi."
       seed={done ? user?.name : email.split('@')[0]}
       typed={email.length + password.length}
       lit={(isEmail(email) ? 4 : 0) + Math.min(4, password.length)}
       welcome={done ? `Xush kelibsiz${firstName ? `, ${firstName}` : ''}` : undefined}
     >
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-5">
         {error && <FormError key={failures}>{error}</FormError>}
         <Field id="email" label="Email" type="email" autoComplete="email" placeholder="ism@email.com" value={email} onChange={setEmail} valid={isEmail(email)} required />
         <Field
@@ -84,7 +82,7 @@ export function Login() {
         <SubmitButton loading={isLoading} loadingText="Kirilmoqda...">Kirish</SubmitButton>
       </form>
 
-      <p className="mt-8 text-center text-lg text-[#56617F]">
+      <p className="mt-6 text-center text-lg text-[#56617F]">
         Hisobingiz yo'qmi?{' '}
         <Link to={`/register${search}`} className="font-semibold text-[#2443A8] underline underline-offset-4">Ro'yxatdan o'ting</Link>
       </p>

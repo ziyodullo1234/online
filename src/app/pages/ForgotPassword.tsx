@@ -54,14 +54,14 @@ export function ForgotPassword() {
   };
 
   const copy = {
-    email: { title: 'Parolni tiklash', subtitle: "Ro'yxatdan o'tgan emailingizni kiriting." },
+    email: { title: 'Parolni tiklash', subtitle: "Ro'yxatdan o'tgan emailingizni yozing. Kurslaringiz va rekordlaringiz o'chmaydi." },
     sent: { title: 'Pochtangizni oching', subtitle: `${email} ro'yxatdan o'tgan bo'lsa, unga parolni tiklash havolasi boradi. Kelmasa, spam papkasini tekshiring.` },
     reset: { title: 'Yangi parol', subtitle: 'Hisobingiz uchun yangi parol tanlang.' },
     done: { title: 'Parol yangilandi', subtitle: 'Hisobingizga kirdingiz. Keyingi safar yangi parolni yozing.' },
   }[step];
 
   return (
-    <AuthLayout {...copy} panelTitle="Hammasi joyida turibdi" panelText="Faqat parol yangilanadi. Kurslaringiz va rekordlaringiz o'chmaydi." seed={email.split('@')[0]} typed={email.length + newPassword.length + confirmPassword.length} lit={lit}>
+    <AuthLayout {...copy} seed={email.split('@')[0]} typed={email.length + newPassword.length + confirmPassword.length} lit={lit}>
       {step === 'email' && (
         <form key="email" onSubmit={handleSend} className="space-y-6">
           {error && <FormError key={failures}>{error}</FormError>}
