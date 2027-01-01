@@ -1,11 +1,13 @@
 import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../context/AuthContext';
-import { ArrowDown, ArrowUp, Check, ExternalLink, FileVideo, Pencil, Phone, Search, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Check, ExternalLink, FileVideo, Inbox, Lock, Pencil, Phone, Search, Trash2, Upload, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLive } from '../lib/live';
 import { formatPrice } from '../components/courseMeta';
 import { Header } from '../components/Header';
+import { STAR } from '../components/TileWall';
 import { Waiting } from '../components/Waiting';
 import { useCatalog } from '../context/CatalogContext';
 import { CourseState, Enrollment, Lesson, LessonVideo, supabase, youtubeId } from '../lib/supabase';
@@ -15,11 +17,35 @@ import '../styles/premium.css';
 
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
 const styles = `
-.ad-star { clip-path: polygon(50% 0, 64.6% 14.6%, 85.4% 14.6%, 85.4% 35.4%, 100% 50%, 85.4% 64.6%, 85.4% 85.4%, 64.6% 85.4%, 50% 100%, 35.4% 85.4%, 14.6% 85.4%, 14.6% 64.6%, 0 50%, 14.6% 35.4%, 14.6% 14.6%, 35.4% 14.6%); }
-.ad-pick .ad-star { transition: transform .6s ${EASE}; }
-.ad-pick[aria-pressed='true'] .ad-star { transform: rotate(45deg); }
-.ad-pick .ad-star > * { transition: transform .6s ${EASE}; }
-.ad-pick[aria-pressed='true'] .ad-star > * { transform: rotate(-45deg); }
+.ad-star { clip-path: ${STAR}; }
+/* Chap ustun sahifa bo'yi lapis rangda, tanlangan bo'lim o'ngdagi maydonga ulanib ketadi */
+.ad-rail { background: #101B4D; color: #fff; }
+.ad-tab { color: #D5DFF7; transition: background-color .3s ease, color .3s ease; }
+.ad-tab .ad-star { transition: rotate .6s ${EASE}, background-color .3s ease; }
+.ad-tab[aria-current] .ad-star { rotate: 45deg; background: #F4B942; color: #101B3F; }
+.ad-tab .ad-star > * { transition: rotate .6s ${EASE}; }
+.ad-tab[aria-current] .ad-star > * { rotate: -45deg; }
+@media (max-width: 1023px) { .ad-tab[aria-current] { color: #fff; } .ad-nav { padding-bottom: env(safe-area-inset-bottom); } }
+@media (min-width: 1024px) {
+  .ad-tab:hover { background: #1D2D6E; }
+  .ad-tab[aria-current] { background: #E9EFFA; color: #101B3F; }
+}
+
+/* Ariza: o'quvchining to'lov sahifasidagi chiptasi bilan bir xil, chetidagi o'yiqlari bilan */
+.ad-ticket { --x1: 0px; --y1: 84px; --x2: 100%; --y2: 84px; --hole: #0000 10.5px, #000 11px;
+  -webkit-mask: radial-gradient(circle at var(--x1) var(--y1), var(--hole)), radial-gradient(circle at var(--x2) var(--y2), var(--hole)); -webkit-mask-composite: source-in; mask: radial-gradient(circle at var(--x1) var(--y1), var(--hole)) intersect, radial-gradient(circle at var(--x2) var(--y2), var(--hole)); }
+.ad-stub { height: 84px; border-bottom: 2px dashed #fff; }
+@media (min-width: 768px) {
+  .ad-ticket { --x1: 210px; --y1: 0px; --x2: 210px; --y2: 100%; }
+  .ad-stub { height: auto; width: 210px; border-bottom: 0; border-right: 2px dashed #fff; }
+}
+.ad-course { transition: translate .5s ${EASE}, box-shadow .3s ease; }
+.ad-course:hover { translate: 0 -3px; }
+.ad-course[aria-pressed='true'] { box-shadow: 0 0 0 3px #E9EFFA, 0 0 0 6px #101B4D; }
+.ad-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(20px, 1fr)); gap: 3px; }
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+::view-transition-group(*) { animation-duration: .5s; animation-timing-function: ${EASE}; }
 .ad-dial { scrollbar-width: none; }
 .ad-dial::-webkit-scrollbar { display: none; }
 .ad-drop { border: 2px dashed #A9B6D3; transition: background-color .3s ease, border-color .3s ease; }
@@ -31,7 +57,7 @@ const styles = `
 .ad-switch { transition: background-color .3s ease; }
 .ad-switch > span { transition: transform .4s ${EASE}; }
 .premium .ad-input:focus-visible { outline: none; border-color: #2443A8; box-shadow: 0 0 0 4px #C9D7F7; }
-@media (prefers-reduced-motion: reduce) { .ad-pick .ad-star, .ad-pick .ad-star > *, .ad-switch, .ad-switch > span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ad-tab .ad-star, .ad-tab .ad-star > *, .ad-course, .ad-switch, .ad-switch > span { transition: none; } }
 `;
 const input = 'ad-input h-14 w-full rounded-2xl border-2 border-[#A9B6D3] bg-white px-5 text-lg transition-[border-color,box-shadow] duration-300 placeholder:text-[#6B7591] hover:border-[#6F80AB]';
 const primary = 'flex h-14 items-center justify-center gap-2 rounded-full bg-[#2443A8] px-7 text-lg font-bold text-white transition-colors duration-300 hover:bg-[#14235C] disabled:bg-[#C3CEE6] disabled:text-[#3C4868]';
@@ -41,15 +67,19 @@ const iconButton = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const when = (iso: string) => {
   const d = new Date(iso);
-  return `${d.getDate()}-${MONTHS[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const midnight = new Date().setHours(0, 0, 0, 0);
+  const day = d.getTime() >= midnight ? 'bugun' : d.getTime() >= midnight - 86_400_000 ? 'kecha' : `${d.getDate()}-${MONTHS[d.getMonth()]}`;
+  return `${day}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const failed = () => toast.error("Saqlanmadi. Internetni tekshirib, qayta urinib ko'ring.");
 
 const TABS = [
-  { id: 'arizalar', name: 'Arizalar' },
-  { id: 'darslar', name: 'Kurslar va darslar' },
-  { id: 'oquvchilar', name: "O'quvchilar" },
+  { id: 'arizalar', name: 'Arizalar', short: 'Arizalar', Icon: Inbox },
+  { id: 'darslar', name: 'Kurslar va darslar', short: 'Darslar', Icon: BookOpen },
+  { id: 'oquvchilar', name: "O'quvchilar", short: "O'quvchilar", Icon: Users },
 ] as const;
+
+const RAIL = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='68' height='68'><g fill='#1D2D6E'><path d='M34 2l9.4 9.4h13.2v13.2L66 34l-9.4 9.4v13.2H43.400L34 66l-9.400-9.400H11.400V43.400L2 34l9.400-9.400V11.400h13.200z'/></g><path d='M34 22l3.500 3.500h5v5L46 34l-3.500 3.500v5h-5L34 46l-3.500-3.500h-5v-5L22 34l3.500-3.500v-5h5z' fill='#101B4D'/></svg>")}")`;
 
 export function Admin() {
   const catalog = useCatalog();
@@ -65,27 +95,53 @@ export function Admin() {
     <div className="premium min-h-screen" style={{ background: '#E9EFFA' }}>
       <style>{styles}</style>
       <Header />
-      <div className="bg-[#101B4D] text-white">
-        <div className="mx-auto max-w-[1360px] px-5 pt-8 sm:px-10 lg:pt-12">
-          <h1 className="text-4xl font-extrabold tracking-[-0.04em] sm:text-6xl">Boshqaruv</h1>
-          <nav aria-label="Bo'limlar" className="ad-dial -mx-5 mt-7 flex gap-1 overflow-x-auto px-5 sm:mx-0 sm:px-0">
-            {TABS.map((t) => (
-              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setParams({ bolim: t.id })} className={`h-14 shrink-0 rounded-t-2xl px-5 text-lg font-bold transition-colors duration-300 sm:px-7 ${tab === t.id ? 'bg-[#E9EFFA] text-[#101B3F]' : 'text-[#D5DFF7] hover:bg-[#1D2D6E]'}`}>{t.name}{t.id === 'arizalar' && fresh > 0 && <span className="ml-2.5 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[#F4B942] px-2 text-base tabular-nums text-[#101B3F]"><span className="sr-only">, yangi: </span>{fresh}</span>}</button>
-            ))}
-          </nav>
-        </div>
+      <div className="lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
+        <aside className="ad-rail">
+          <div className="lg:sticky lg:top-16 lg:flex lg:h-[calc(100svh-4rem)] lg:flex-col lg:pt-8">
+            <h1 className="px-5 py-5 text-3xl font-extrabold tracking-[-0.04em] sm:px-10 lg:px-7 lg:py-0 lg:text-[2.6rem]">Boshqaruv</h1>
+            <nav aria-label="Bo'limlar" className="ad-nav ad-rail fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 lg:static lg:mt-8 lg:flex lg:flex-col lg:gap-1 lg:pl-4">
+              {TABS.map(({ id, name, short, Icon }) => {
+                const count = id === 'arizalar' ? fresh : 0;
+                return (
+                  <button key={id} type="button" aria-label={count ? `${name}, yangi: ${count}` : name} aria-current={tab === id ? 'page' : undefined} onClick={() => { setParams({ bolim: id }); window.scrollTo({ top: 0, behavior: 'instant' }); }} className="ad-tab relative flex flex-col items-center gap-1 pb-2 pt-2 text-[15px] font-bold lg:h-16 lg:flex-row lg:gap-3 lg:rounded-l-3xl lg:px-3 lg:py-0 lg:text-lg">
+                    <span className="ad-star flex h-11 w-11 shrink-0 items-center justify-center bg-[#1D2D6E] text-white"><Icon aria-hidden="true" className="h-5 w-5" strokeWidth={2.25} /></span>
+                    <span className="lg:hidden">{short}</span><span className="hidden whitespace-nowrap lg:inline">{name}</span>
+                    {count > 0 && <span className="absolute left-1/2 top-1 ml-3 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FF6B5E] px-1.5 text-sm tabular-nums text-[#101B3F] lg:static lg:ml-auto lg:mr-2 lg:h-7 lg:min-w-7 lg:text-base">{count}</span>}
+                  </button>
+                );
+              })}
+            </nav>
+            <div aria-hidden="true" className="mt-10 hidden flex-1 lg:block" style={{ backgroundImage: RAIL, backgroundPosition: 'center bottom', maskImage: 'linear-gradient(transparent, #000 70%)' }} />
+          </div>
+        </aside>
+        <main className="mx-auto w-full min-w-0 max-w-[1280px] px-4 pb-32 pt-6 sm:px-10 lg:pb-24 lg:pt-10">
+          {weakPassword && <Link to="/profile#parol" className="mb-6 block rounded-3xl bg-[#F4B942] px-6 py-5 text-lg font-bold">Admin parolini topish oson, o'quvchilar ma'lumoti xavf ostida. <span className="underline underline-offset-4">Hozir almashtiring</span></Link>}
+          {tab === 'arizalar' ? <Requests {...requests} /> : tab === 'darslar' ? <Content /> : <Students />}
+        </main>
       </div>
-      <main className="mx-auto max-w-[1360px] px-5 pb-24 pt-8 sm:px-10 lg:pt-10">
-        {weakPassword && <Link to="/profile#parol" className="mb-6 block rounded-3xl bg-[#F4B942] px-6 py-5 text-lg font-bold">Admin parolini topish oson, o'quvchilar ma'lumoti xavf ostida. <span className="underline underline-offset-4">Hozir almashtiring</span></Link>}
-        {tab === 'arizalar' ? <Requests {...requests} /> : tab === 'darslar' ? <Content /> : <Students />}
-      </main>
     </div>
   );
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="rounded-3xl bg-white px-6 py-14 text-center text-lg text-[#56617F]">{children}</p>;
+  return (
+    <div className="rounded-3xl bg-white px-6 py-14 text-center text-lg text-[#56617F]">
+      <div aria-hidden="true" className="mx-auto mb-5 flex w-fit">{['#D5DFF0', '#F4B942', '#D5DFF0'].map((color, i) => <span key={i} className="ad-star h-11 w-11" style={{ background: color }} />)}</div>
+      <p className="mx-auto max-w-md">{children}</p>
+    </div>
+  );
 }
+
+function Title({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="mb-6">
+      <h2 className="text-3xl font-extrabold leading-[1.1] tracking-[-0.035em] sm:text-[2.75rem]">{children}</h2>
+      {note && <p className="mt-2 text-lg text-[#56617F]">{note}</p>}
+    </div>
+  );
+}
+
+const chip = (on: boolean) => `h-12 shrink-0 whitespace-nowrap rounded-full px-5 text-lg font-semibold transition-colors duration-300 ${on ? 'bg-[#101B4D] text-white' : 'bg-white hover:bg-[#CBD6EA]'}`;
 
 function CourseStar({ direction, size = 'h-14 w-14' }: { direction: Direction; size?: string }) {
   return (
@@ -97,11 +153,7 @@ function CourseStar({ direction, size = 'h-14 w-14' }: { direction: Direction; s
 
 /* ---------- Arizalar ---------- */
 
-const STATUS = {
-  pending: { name: 'Yangi', color: 'bg-[#FCE5B2]' },
-  active: { name: 'Tasdiqlangan', color: 'bg-[#C5EBE8]' },
-  rejected: { name: 'Rad etilgan', color: 'bg-[#FBD9D5]' },
-} as const;
+const STATUS = { pending: 'Yangi', active: 'Tasdiqlangan', rejected: 'Rad etilgan' } as const;
 const METHODS = { click: 'Click', payme: 'Payme', free: 'Bepul' };
 type Status = Enrollment['status'];
 
@@ -130,12 +182,17 @@ function useRequests() {
 
   /** Tugma bosilishi bilan ekranda o'zgaradi, server rad etsa joyiga qaytadi */
   const change = async (row: Enrollment, status: Status) => {
-    const put = (value: Status) => setRows((old) => old && old.map((r) => (r.id === row.id ? { ...r, status: value } : r)));
+    const set = (value: Status) => setRows((old) => old && old.map((r) => (r.id === row.id ? { ...r, status: value } : r)));
+    // Chipta yo'qolganda pastdagilari sakramaydi, joyiga surilib chiqadi
+    const put = async (value: Status) => {
+      if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return set(value);
+      await document.startViewTransition(() => flushSync(() => set(value))).updateCallbackDone;
+    };
     turn.current += 1; // yo'lda kelayotgan eski javob yangi holatni bosib ketmasin
-    put(status);
+    await put(status);
     const { data, error } = await supabase.from('enrollments').update({ status }).eq('id', row.id).select('id');
     if (error || !data.length) {
-      put(row.status);
+      await put(row.status);
       return failed();
     }
     void load();
@@ -162,38 +219,63 @@ function Requests({ rows, broken, load, change: save }: ReturnType<typeof useReq
   if (broken) return <Empty>Arizalar yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
   if (!rows) return <Empty>Yuklanmoqda</Empty>;
   const shown = rows.filter((r) => r.status === filter);
+  const waiting = rows.filter((r) => r.status === 'pending').length;
+  const earned = rows.reduce((sum, r) => sum + (r.status === 'active' ? r.price ?? 0 : 0), 0);
+  // Odam yozilgan, lekin ichi bo'sh kurslar: avval shularga dars kerak
+  const hollow = DIRECTIONS.map((d) => ({ d, people: rows.filter((r) => r.course_id === d.id && r.status !== 'rejected').length }))
+    .filter(({ d, people }) => people > 0 && !catalog.lessons(d.id).length).sort((a, b) => b.people - a.people);
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
+      <Title note={earned > 0 && <>Tasdiqlangan arizalar summasi <strong className="whitespace-nowrap text-[#101B3F]">{formatPrice(earned)}</strong></>}>{waiting ? `${waiting} ta ariza javob kutyapti` : 'Hamma arizaga javob berilgan'}</Title>
+      {hollow.length > 0 && (
+        <section aria-labelledby="hollow" className="mb-6 rounded-3xl bg-[#FCE5B2] p-5 sm:p-6">
+          <h3 id="hollow" className="text-xl font-extrabold leading-tight tracking-tight">Bu kurslarga yozilishgan, lekin ichida hali dars yo'q</h3>
+          <div className="ad-dial -mx-5 mt-4 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:px-0">
+            {hollow.map(({ d, people }) => (
+              <Link key={d.id} to={`/admin?bolim=darslar&kurs=${d.id}`} className="flex shrink-0 items-center gap-3 whitespace-nowrap rounded-full bg-white py-1.5 pl-1.5 pr-5 text-lg font-bold transition-colors duration-300 hover:bg-[#101B4D] hover:text-white">
+                <CourseStar direction={d} size="h-11 w-11" />{d.name}, {people} kishi
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="ad-dial -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         {(Object.keys(STATUS) as Status[]).map((s) => (
-          <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)} className={`h-12 rounded-full px-5 text-lg font-semibold transition-colors duration-300 ${filter === s ? 'bg-[#101B4D] text-white' : 'bg-white hover:bg-[#CBD6EA]'}`}>
-            {STATUS[s].name} <span className="tabular-nums">{rows.filter((r) => r.status === s).length}</span>
+          <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)} className={chip(filter === s)}>
+            {STATUS[s]} <span className="tabular-nums">{rows.filter((r) => r.status === s).length}</span>
           </button>
         ))}
       </div>
+      {filter === 'pending' && shown.length > 0 && <p className="mt-4 text-lg text-[#56617F]">Pul kartangizga tushganini bank ilovasida ko'rib, keyin tasdiqlang.</p>}
       <div className="mt-5">
         {!shown.length ? <Empty>{filter === 'pending' ? "Yangi ariza yo'q. O'quvchi kursga yozilsa, shu yerda chiqadi." : "Bu yerda hali hech narsa yo'q."}</Empty> : (
-          <ul className="grid gap-3">
-            {shown.map((r) => {
+          <ul className="grid gap-4">
+            {shown.map((r, i) => {
               const d = DIRECTIONS.find((x) => x.id === r.course_id);
               return (
-                <li key={r.id} className="grid items-center gap-x-6 gap-y-4 rounded-3xl bg-white p-4 sm:p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_auto]">
-                  <div className="flex items-center gap-4">
-                    {d && <CourseStar direction={d} />}
+                <li key={r.id} className="ad-ticket overflow-hidden rounded-3xl bg-white md:flex" style={{ viewTransitionName: i < 20 ? `ariza-${r.id}` : undefined } as CSSProperties}>
+                  <div className="ad-stub flex shrink-0 items-center gap-3 px-5 md:flex-col md:items-start md:justify-between md:py-5" style={{ background: d?.room ?? '#101B4D', color: d?.ink ?? '#fff' }}>
+                    {d && <Logo direction={d} className="h-9 w-9 shrink-0" />}
                     <div className="min-w-0">
-                      <p className="text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{r.name}</p>
-                      <a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} className="mt-1 inline-flex items-center gap-2 text-lg font-semibold text-[#2443A8] underline-offset-4 hover:underline"><Phone aria-hidden="true" className="h-4 w-4" />{r.phone}</a>
+                      <p className="text-2xl font-extrabold leading-none tracking-tight">{d?.name ?? r.course_id}</p>
+                      <p className="mt-1.5 font-semibold tabular-nums leading-none">Buyurtma {r.order_no}</p>
                     </div>
                   </div>
-                  <div>
-                    <p className="text-lg font-bold">{d?.name ?? r.course_id}, {r.price === null ? "narxi e'lon qilinmagan" : formatPrice(r.price)}</p>
-                    <p className="text-[#56617F]">{METHODS[r.method]}, buyurtma {r.order_no}, {when(r.created_at)}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {r.status !== 'active' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'active')} className={`${primary} flex-1`}><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} />Tasdiqlash</button>}
-                    {r.status === 'pending' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'rejected')} className={`${quiet} flex-1`}>Rad etish</button>}
-                    {r.status === 'active' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'pending')} className={`${quiet} flex-1`}>Kursni yopish</button>}
+                  <div className="grid min-w-0 flex-1 items-center gap-x-6 gap-y-4 p-5 sm:p-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
+                    <div className="min-w-0">
+                      <p className="text-2xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{r.name}</p>
+                      <a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} className="mt-1 inline-flex min-h-8 items-center gap-2 whitespace-nowrap text-lg font-semibold text-[#2443A8] underline-offset-4 hover:underline"><Phone aria-hidden="true" className="h-4 w-4" />{r.phone}</a>
+                    </div>
+                    <div>
+                      <p className="text-xl font-extrabold tracking-tight">{r.price === null ? "Narxi e'lon qilinmagan" : formatPrice(r.price)}</p>
+                      <p className="text-[#56617F]">{METHODS[r.method]}, {when(r.created_at)}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {r.status !== 'active' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'active')} className={`${primary} flex-1 max-sm:px-4`}><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} />Tasdiqlash</button>}
+                      {r.status === 'pending' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'rejected')} className={`${quiet} flex-1 whitespace-nowrap max-sm:px-4`}>Rad etish</button>}
+                      {r.status === 'active' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'pending')} className={`${quiet} flex-1 whitespace-nowrap`}>Kursni yopish</button>}
+                    </div>
                   </div>
                 </li>
               );
@@ -212,21 +294,46 @@ function Content() {
   const [params, setParams] = useSearchParams();
   const direction = DIRECTIONS.find((d) => d.id === params.get('kurs')) ?? DIRECTIONS[0];
   const course = catalog.course(direction.id);
+  const loaded = catalog.lessons(direction.id).length;
+  const total = Math.max(loaded, course?.video_count ?? 0);
+  const dialRef = useRef<HTMLDivElement>(null);
+
+  // Telefonda tanlangan kurs qatorning ko'rinadigan joyida turadi
+  useEffect(() => {
+    const dial = dialRef.current;
+    const item = dial?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (dial && item) dial.scrollTo({ left: item.offsetLeft - (dial.clientWidth - item.offsetWidth) / 2, behavior: 'instant' });
+  }, [direction.id]);
 
   return (
     <>
-      <div role="group" aria-label="Kursni tanlang" className="ad-dial -mx-5 flex gap-1 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-        {DIRECTIONS.map((d) => (
-          <button key={d.id} type="button" aria-pressed={d.id === direction.id} onClick={() => setParams({ bolim: 'darslar', kurs: d.id })} className={`ad-pick flex w-[100px] shrink-0 flex-col items-center rounded-2xl px-1 py-3 transition-colors duration-300 ${d.id === direction.id ? 'bg-white' : 'hover:bg-[#DCE5F5]'}`}>
-            <CourseStar direction={d} />
-            <span className="mt-2 text-[15px] font-bold">{d.name}</span>
-            <span className="text-[13px] text-[#56617F]">{catalog.course(d.id)?.is_open ? 'Ochiq' : 'Yopiq'}, {catalog.lessons(d.id).length} dars</span>
-          </button>
-        ))}
+      <div ref={dialRef} role="group" aria-label="Kursni tanlang" className="ad-dial relative -mx-4 -my-2 flex gap-3 overflow-x-auto px-4 py-2 sm:-mx-10 sm:px-10 lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0 xl:grid-cols-6">
+        {DIRECTIONS.map((d) => {
+          const has = catalog.lessons(d.id).length;
+          const plan = Math.max(has, catalog.course(d.id)?.video_count ?? 0);
+          return (
+            <button key={d.id} type="button" aria-pressed={d.id === direction.id} onClick={() => setParams({ bolim: 'darslar', kurs: d.id })} className="ad-course flex w-[150px] shrink-0 flex-col rounded-2xl p-3.5 text-left lg:w-auto" style={{ background: d.room, color: d.ink }}>
+              <span className="flex w-full items-start justify-between"><Logo direction={d} className="h-7 w-7" />{!catalog.course(d.id)?.is_open && <Lock aria-hidden="true" className="h-4 w-4" strokeWidth={2.5} />}</span>
+              <span className="mt-3 whitespace-nowrap text-lg font-extrabold leading-tight tracking-tight">{d.name}</span>
+              <span className="text-[15px] font-semibold tabular-nums"><span className="sr-only">{catalog.course(d.id)?.is_open ? 'Ochiq' : 'Yopiq'}, </span>{has}{plan > has && ` / ${plan}`} dars</span>
+            </button>
+          );
+        })}
       </div>
+      <section aria-labelledby="course-title" className="mt-7 rounded-3xl p-5 sm:p-7" style={{ background: direction.room, color: direction.ink }}>
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
+          <h2 id="course-title" className="text-4xl font-extrabold leading-none tracking-[-0.04em] sm:text-6xl">{direction.name}</h2>
+          <p className="text-lg font-bold sm:text-xl">{total === 0 ? "Hali dars yo'q" : loaded >= total ? `${loaded} ta videoning hammasi yuklangan` : `${total} ta videodan ${loaded} tasi yuklangan`}</p>
+        </div>
+        {total > 0 && (
+          <div aria-hidden="true" className="ad-steps mt-5">
+            {Array.from({ length: Math.min(total, 200) }, (_, i) => <span key={i} className="ad-star aspect-square" style={{ background: 'currentColor', opacity: i < loaded ? 1 : 0.25 }} />)}
+          </div>
+        )}
+      </section>
       {course
         ? (
-          <div key={direction.id} className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-7">
+          <div key={direction.id} className="mt-5 grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] ">
             <Lessons direction={direction} lessons={catalog.lessons(direction.id)} />
             <Settings direction={direction} course={course} count={catalog.lessons(direction.id).length} />
           </div>
@@ -266,8 +373,8 @@ function Settings({ direction, course, count }: { direction: Direction; course: 
   };
 
   return (
-    <section aria-labelledby="settings" className="rounded-3xl bg-white p-5 sm:p-7 lg:sticky lg:top-20">
-      <h2 id="settings" className="text-2xl font-extrabold tracking-tight">{direction.name} sozlamalari</h2>
+    <section aria-labelledby="settings" className="rounded-3xl bg-white p-5 sm:p-7 xl:sticky xl:top-20">
+      <h2 id="settings" className="text-2xl font-extrabold tracking-tight">Sozlamalar</h2>
       {count > 0 && <Link to={`/course/${direction.id}`} className="mt-2 inline-flex items-center gap-2 font-semibold text-[#2443A8] underline-offset-4 hover:underline"><ExternalLink aria-hidden="true" className="h-4 w-4" />Kurs sahifasini ko'rish</Link>}
       <div className="mt-3">
         <Switch
@@ -520,7 +627,7 @@ function LessonForm({ direction, lesson, video, number, used, onBusy, onCancel, 
         <div>
           <div role="group" aria-label="Video qayerdan" className="grid grid-cols-2 gap-1 rounded-full bg-[#E3EAF6] p-1 sm:w-96">
             {([['file', 'Kompyuterdan'], ['youtube', 'YouTube']] as const).map(([value, name]) => (
-              <button key={value} type="button" aria-pressed={source === value} onClick={() => setSource(value)} className={`h-12 rounded-full text-lg font-bold transition-colors duration-300 ${source === value ? 'bg-[#101B4D] text-white' : 'hover:bg-[#CBD6EA]'}`}>{name}</button>
+              <button key={value} type="button" aria-pressed={source === value} onClick={() => setSource(value)} className={`h-12 rounded-full font-bold transition-colors duration-300 sm:text-lg ${source === value ? 'bg-[#101B4D] text-white' : 'hover:bg-[#CBD6EA]'}`}>{name}</button>
             ))}
           </div>
           {source === 'file' ? (
@@ -586,12 +693,18 @@ function LessonForm({ direction, lesson, video, number, used, onBusy, onCancel, 
 
 interface Student { id: string; name: string; phone: string; email: string; created_at: string }
 
+const GROUPS = { all: 'Hammasi', with: 'Kursi bor', without: "Kursi yo'q" } as const;
+const AVATARS = [['#2443A8', '#FFFFFF'], ['#17A3A0', '#0A1236'], ['#F4B942', '#101B3F'], ['#101B4D', '#F4B942'], ['#C5EBE8', '#101B3F']];
+/** Bir odamning yulduzi har doim bir xil rangda */
+const avatar = (id: string) => AVATARS[[...id].reduce((sum, c) => sum + c.charCodeAt(0), 0) % AVATARS.length];
+
 function Students() {
   const [rows, setRows] = useState<Student[] | null>(null);
   const [total, setTotal] = useState(0);
   const [courses, setCourses] = useState<Record<string, string[]>>({});
   const [broken, setBroken] = useState(false);
   const [query, setQuery] = useState('');
+  const [group, setGroup] = useState<keyof typeof GROUPS>('all');
 
   const load = useCallback(async () => {
     const [p, e] = await Promise.all([
@@ -601,7 +714,7 @@ function Students() {
     if (!p.data || !e.data) return setBroken(true);
     setBroken(false);
     const map: Record<string, string[]> = {};
-    for (const row of e.data) (map[row.user_id] ??= []).push(DIRECTIONS.find((d) => d.id === row.course_id)?.name ?? row.course_id);
+    for (const row of e.data) (map[row.user_id] ??= []).push(row.course_id);
     setCourses(map);
     setRows(p.data);
     setTotal(p.count ?? p.data.length);
@@ -614,27 +727,46 @@ function Students() {
   if (!rows) return <Empty>Yuklanmoqda</Empty>;
   const text = query.trim().toLowerCase();
   const digits = text.replace(/\D/g, '');
-  const shown = rows.filter((s) => !text || `${s.name} ${s.email}`.toLowerCase().includes(text) || (digits.length > 2 && s.phone.replace(/\D/g, '').includes(digits)));
+  const inGroup = (s: Student, g: keyof typeof GROUPS) => g === 'all' || Boolean(courses[s.id]) === (g === 'with');
+  const shown = rows.filter((s) => inGroup(s, group)).filter((s) => !text || `${s.name} ${s.email}`.toLowerCase().includes(text) || (digits.length > 2 && s.phone.replace(/\D/g, '').includes(digits)));
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="text-2xl font-extrabold tracking-tight">{total} ta hisob</h2>
+      <Title note={`${rows.filter((s) => courses[s.id]).length} tasida ochiq kurs bor`}>{total} ta hisob</Title>
+      <div className="flex flex-wrap items-center justify-between gap-4 [&>*]:min-w-0">
+        <div className="ad-dial -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => (
+            <button key={g} type="button" aria-pressed={group === g} onClick={() => setGroup(g)} className={chip(group === g)}>{GROUPS[g]} <span className="tabular-nums">{rows.filter((s) => inGroup(s, g)).length}</span></button>
+          ))}
+        </div>
         <div className="relative w-full sm:w-96">
           <Search aria-hidden="true" className="absolute left-5 top-[18px] h-5 w-5 text-[#56617F]" />
-          <input type="search" aria-label="Ism, telefon yoki email bo'yicha qidirish" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism, telefon yoki email" className={`${input}`} style={{ paddingLeft: 52 }} />
+          <input type="search" aria-label="Ism, telefon yoki email bo'yicha qidirish" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism, telefon yoki email" className={input} style={{ paddingLeft: 52 }} />
         </div>
       </div>
       <div className="mt-5">
-        {!shown.length ? <Empty>{rows.length ? 'Bunday o\'quvchi topilmadi.' : "Hali hech kim ro'yxatdan o'tmagan."}</Empty> : (
+        {!shown.length ? <Empty>{rows.length ? "Bunday o'quvchi topilmadi." : "Hali hech kim ro'yxatdan o'tmagan."}</Empty> : (
           <ul className="divide-y-2 divide-[#E9EFFA] overflow-hidden rounded-3xl bg-white">
-            {shown.map((s) => (
-              <li key={s.id} className="grid gap-x-6 gap-y-1 px-5 py-4 sm:px-7 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,1fr)] md:items-center">
-                <div><p className="text-lg font-bold [overflow-wrap:anywhere]">{s.name || 'Ismsiz'}</p><p className="text-[#56617F]">{when(s.created_at)}</p></div>
-                <div className="text-lg"><a href={`tel:${s.phone.replace(/[^\d+]/g, '')}`} className="font-semibold text-[#2443A8] underline-offset-4 hover:underline">{s.phone}</a><p className="text-base text-[#56617F] [overflow-wrap:anywhere]">{s.email}</p></div>
-                <p className="font-semibold">{courses[s.id]?.join(', ') ?? <span className="font-normal text-[#56617F]">Kursi yo'q</span>}</p>
-              </li>
-            ))}
+            {shown.map((s) => {
+              const [back, front] = avatar(s.id);
+              return (
+                <li key={s.id} className="flex gap-4 px-4 py-4 sm:px-6">
+                  <span aria-hidden="true" className="ad-star flex h-14 w-14 shrink-0 items-center justify-center text-xl font-extrabold" style={{ background: back, color: front }}>{(s.name.trim()[0] ?? '?').toUpperCase()}</span>
+                  <div className="grid min-w-0 flex-1 gap-x-6 gap-y-2 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1.1fr)] xl:items-center">
+                    <div><p className="text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{s.name || 'Ismsiz'}</p><p className="text-[#56617F]">{when(s.created_at)}</p></div>
+                    <div className="text-lg"><a href={`tel:${s.phone.replace(/[^\d+]/g, '')}`} className="whitespace-nowrap font-semibold text-[#2443A8] underline-offset-4 hover:underline">{s.phone}</a><p className="text-base text-[#56617F] [overflow-wrap:anywhere]">{s.email}</p></div>
+                    {courses[s.id] ? (
+                      <ul aria-label="Ochiq kurslari" className="flex flex-wrap gap-1.5">
+                        {courses[s.id].map((id) => {
+                          const d = DIRECTIONS.find((x) => x.id === id);
+                          return <li key={id} className="flex h-9 items-center gap-2 rounded-full px-3.5 font-bold" style={{ background: d?.room ?? '#E3EAF6', color: d?.ink ?? '#101B3F' }}>{d && <Logo direction={d} className="h-4 w-4" />}{d?.name ?? id}</li>;
+                        })}
+                      </ul>
+                    ) : <p className="text-[#56617F]">Kursi yo'q</p>}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
