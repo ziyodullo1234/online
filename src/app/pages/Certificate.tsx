@@ -69,18 +69,19 @@ const styles = `
 
 /** Qog'oz: shrift yuklanguncha oddiy harfda, keyin Onest'da chiziladi */
 function usePaper(data: CertificateData | null) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  // Qog'oz ma'lumotdan keyin paydo bo'lishi mumkin (kurslar kutilayotganda), shuning uchun u ham kuzatiladi
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const key = data && JSON.stringify(data);
   useEffect(() => {
-    if (!key) return;
+    if (!key || !canvas) return;
     let cancelled = false;
     const paper = JSON.parse(key) as CertificateData;
-    const draw = () => { if (!cancelled && ref.current) drawCertificate(ref.current, paper); };
+    const draw = () => { if (!cancelled) drawCertificate(canvas, paper); };
     draw();
     Promise.all([400, 500, 700, 800].map((w) => document.fonts.load(`${w} 40px Onest`, Object.values(paper).join(' ')))).then(draw, draw);
     return () => { cancelled = true; };
-  }, [key]);
-  return ref;
+  }, [key, canvas]);
+  return [canvas, setCanvas] as const;
 }
 
 interface Spark { id: string; x: number; y: number; size: number; color: string; delay: number }
@@ -137,7 +138,7 @@ function Seal({ name }: { name: string }) {
 /** Kurs hali tugamagan: eshik ortida namuna turadi, har bir tugagan dars eshikni biroz ochadi */
 function NotYet({ name, course, about, done, total, to }: { name: string; course: string; about: string; done: number; total: number; to: string }) {
   const [open, setOpen] = useState(false);
-  const ref = usePaper({ name, course, about, instructor: '', date: 'Kurs tugagan kun', badge: 'Namuna' });
+  const [, ref] = usePaper({ name, course, about, instructor: '', date: 'Kurs tugagan kun', badge: 'Namuna' });
   useEffect(() => { const id = window.setTimeout(() => setOpen(true), 60); return () => window.clearTimeout(id); }, []);
   const share = total ? done / total : 0;
 
@@ -191,7 +192,7 @@ export function Certificate() {
     if (claimable && !asked) void claimCertificate(courseId).finally(() => setAsked(true));
   }, [claimable, asked, courseId, claimCertificate]);
 
-  const canvasRef = usePaper(certificate && course ? { name: certificate.name, course: course.name, about: course.about, instructor: certificate.teacher, date: formatDate(certificate.issued_at), badge: formatSerial(certificate.serial) } : null);
+  const [canvas, canvasRef] = usePaper(certificate && course ? { name: certificate.name, course: course.name, about: course.about, instructor: certificate.teacher, date: formatDate(certificate.issued_at), badge: formatSerial(certificate.serial) } : null);
 
   if (!course) {
     return <MessagePage title="Sertifikat topilmadi" text="Bunday kurs yo'q yoki havola eskirgan." to="/courses" action="Kurslarni ko'rish" />;
@@ -205,14 +206,14 @@ export function Certificate() {
     // PDF kutubxonasi og'ir, shuning uchun faqat kerak bo'lganda yuklanadi
     const pdf = await import('jspdf').catch(() => null);
     if (!pdf) return void toast.error("Yuklab bo'lmadi. Internetni tekshirib, qayta bosing.");
-    if (!canvasRef.current) return;
+    if (!canvas) return;
     const doc = new pdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    doc.addImage(canvasRef.current.toDataURL('image/png'), 'PNG', 0, 0, 297, 210, undefined, 'FAST');
+    doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 297, 210, undefined, 'FAST');
     doc.save(`${course.name} - sertifikat.pdf`);
     toast.success('Sertifikat yuklab olindi');
   };
 
-  const downloadImage = () => canvasRef.current?.toBlob((blob) => {
+  const downloadImage = () => canvas?.toBlob((blob) => {
     if (!blob) return;
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
