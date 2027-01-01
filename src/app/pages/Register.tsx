@@ -1,9 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
+import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { nextPath, useAuth } from '../context/AuthContext';
 
-const MIN_PASSWORD = 6;
 
 // "+998 " tayyor turadi, qolgan raqamlar yozilishi bilan guruhlanadi: +998 90 123 45 67
 const formatPhone = (value: string) => {
@@ -41,7 +41,8 @@ export function Register() {
   const { search } = useLocation();
   const navigate = useNavigate();
 
-  const tooShort = password.length < MIN_PASSWORD;
+  const problem = passwordProblem(password, email);
+  const tooShort = problem !== null;
   const mismatch = password !== confirmPassword;
   const ready = [name.trim().length > 1, isEmail(email), isPhone(phone), !tooShort, !tooShort && !mismatch];
 
@@ -152,8 +153,8 @@ export function Register() {
               <input hidden readOnly autoComplete="username" value={email} />
               <Field
                 id="password" label="Parol" type="password" autoComplete="new-password" value={password} onChange={setPassword} valid={ready[3]} minStars={MIN_PASSWORD} required
-                hint={`Kamida ${MIN_PASSWORD} ta belgi`}
-                error={submitted && tooShort ? `Parol kamida ${MIN_PASSWORD} ta belgidan iborat bo'lsin` : undefined}
+                hint={`Kamida ${MIN_PASSWORD} ta belgi, harf ham bo'lsin`}
+                error={submitted && tooShort ? problem ?? '' : undefined}
               />
               <Field
                 id="confirmPassword" label="Parolni takrorlang" type="password" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} valid={ready[4]} required

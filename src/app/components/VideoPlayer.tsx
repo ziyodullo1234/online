@@ -1,5 +1,6 @@
 import { CSSProperties, KeyboardEvent, PointerEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Maximize, Minimize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { videoUrl } from '../lib/video';
 import { CourseRosette } from './CourseRosette';
 
@@ -104,7 +105,8 @@ export function YoutubePlayer({ id, ...info }: LessonInfo & { id: string }) {
 export function FilePlayer({ path, next, finish, ...info }: LessonInfo & { path: string; next?: { title: string; open: () => void }; finish?: ReactNode }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const place = `dars-joyi:${path}`;
+  const { user } = useAuth();
+  const place = `dars-joyi:${user?.id ?? 'mehmon'}:${path}`;
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [started, setStarted] = useState(false);

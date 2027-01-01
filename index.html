@@ -4,7 +4,7 @@
     <!-- ====== ASOSIY META TEGLAR ====== -->
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     
     <!-- ====== SEO ====== -->
     <title>Erkinov O'quv markazi | Dasturlash, dizayn, Excel va ingliz tili</title>
@@ -104,21 +104,6 @@
 
     <!-- ====== REACT ROOT ====== -->
     <div id="root"></div>
-
-    <!-- ====== YUKLASHNI TEZLASHTIRISH ====== -->
-    <script>
-      // Loading ekranini yashirish
-      window.addEventListener('load', function() {
-        setTimeout(function() {
-          document.getElementById('loading').classList.add('hidden');
-        }, 500);
-      });
-
-      // Yuklab olish vaqtini o'lchash
-      if (window.performance) {
-        console.log('Page load time:', window.performance.now(), 'ms');
-      }
-    </script>
 
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,14 +1,13 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail } from '../components/AuthLayout';
+import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { useAuth } from '../context/AuthContext';
 
 type Step = 'email' | 'sent' | 'reset' | 'done';
 
-const MIN_PASSWORD = 6;
-
 export function ForgotPassword() {
-  const { recovering, sendReset, setPassword } = useAuth();
+  const { user, recovering, sendReset, setPassword } = useAuth();
   const [chosen, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -20,7 +19,8 @@ export function ForgotPassword() {
   // Emaildagi havola shu sahifaga qaytaradi, shunda yangi parol so'raladi
   const step = recovering ? 'reset' : chosen;
 
-  const tooShort = newPassword.length < MIN_PASSWORD;
+  const problem = passwordProblem(newPassword, user?.email);
+  const tooShort = problem !== null;
   const mismatch = newPassword !== confirmPassword;
 
   const lit = { email: isEmail(email) ? 3 : 0, sent: 5, reset: 4 + (tooShort ? 0 : 2) + (tooShort || mismatch ? 0 : 2), done: 10 }[step];
@@ -75,8 +75,8 @@ export function ForgotPassword() {
           {error && <FormError key={failures}>{error}</FormError>}
           <Field
             id="newPassword" label="Yangi parol" type="password" autoComplete="new-password" value={newPassword} onChange={setNewPassword} valid={!tooShort} minStars={MIN_PASSWORD} required autoFocus
-            hint={`Kamida ${MIN_PASSWORD} ta belgi`}
-            error={submitted && tooShort ? `Parol kamida ${MIN_PASSWORD} ta belgidan iborat bo'lsin` : undefined}
+            hint={`Kamida ${MIN_PASSWORD} ta belgi, harf ham bo'lsin`}
+            error={submitted && tooShort ? problem ?? '' : undefined}
           />
           <Field
             id="confirmPassword" label="Yangi parolni takrorlang" type="password" autoComplete="new-password" value={confirmPassword} onChange={setConfirmPassword} valid={!tooShort && !mismatch} required

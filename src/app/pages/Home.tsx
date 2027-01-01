@@ -1,7 +1,7 @@
 import { CSSProperties, PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import {
-  ArrowLeft, ArrowRight, Brain, Calculator, Keyboard, LayoutGrid, ListOrdered, MousePointerClick, Palette, Shuffle, Target, Zap,
+  ArrowLeft, ArrowRight, Blocks, Bot, Calculator, Grid3x3, Keyboard, LayoutGrid, Lightbulb, ListOrdered, Repeat, Shuffle,
 } from 'lucide-react';
 import { drawCertificate, formatDate, H, RINGS, W } from '../components/certificateImage';
 import { Header } from '../components/Header';
@@ -408,8 +408,8 @@ function useInView<T extends Element>() {
 /* ---------- Hozir ochiq turgan o'yinlar ---------- */
 
 const GAMES = [
-  ['typing', 'Tez yozish', Keyboard], ['math', 'Matematika', Calculator], ['memory', 'Xotira', LayoutGrid], ['reaction', 'Reaksiya', Zap], ['guess', 'Son topish', Target],
-  ['scramble', "So'z topish", Shuffle], ['quiz', 'Mantiq', Brain], ['clicker', 'Klik tezligi', MousePointerClick], ['stroop', "Rang va so'z", Palette], ['sequence', 'Ketma-ketlik', ListOrdered],
+  ['robot', "Robot yo'li", Bot], ['merge', '2048', Blocks], ['sudoku', 'Sudoku', Grid3x3], ['lights', 'Chiroqlar', Lightbulb], ['series', 'Sonlar qatori', ListOrdered],
+  ['typing', 'Tez yozish', Keyboard], ['math', 'Matematika', Calculator], ['memory', 'Xotira', LayoutGrid], ['scramble', "So'z topish", Shuffle], ['sequence', 'Ketma-ketlik', Repeat],
 ] as const;
 
 function GamesBand() {

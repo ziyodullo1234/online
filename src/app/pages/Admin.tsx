@@ -1,5 +1,6 @@
 import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { useAuth } from '../context/AuthContext';
 import { ArrowDown, ArrowUp, Check, ExternalLink, FileVideo, Pencil, Phone, Search, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLive } from '../lib/live';
@@ -52,6 +53,7 @@ const TABS = [
 
 export function Admin() {
   const catalog = useCatalog();
+  const { weakPassword } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.id === params.get('bolim'))?.id ?? 'arizalar';
   const requests = useRequests();
@@ -74,6 +76,7 @@ export function Admin() {
         </div>
       </div>
       <main className="mx-auto max-w-[1360px] px-5 pb-24 pt-8 sm:px-10 lg:pt-10">
+        {weakPassword && <Link to="/profile#parol" className="mb-6 block rounded-3xl bg-[#F4B942] px-6 py-5 text-lg font-bold">Admin parolini topish oson, o'quvchilar ma'lumoti xavf ostida. <span className="underline underline-offset-4">Hozir almashtiring</span></Link>}
         {tab === 'arizalar' ? <Requests {...requests} /> : tab === 'darslar' ? <Content /> : <Students />}
       </main>
     </div>

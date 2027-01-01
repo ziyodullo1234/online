@@ -1,316 +1,19 @@
-import { createContext, CSSProperties, FormEvent, MouseEvent, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CSSProperties, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import confetti from 'canvas-confetti';
 import {
-  ArrowLeft, Atom, BookOpen, Brain, Calculator, Check, Code, Delete, Globe, Heart, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
-  LucideIcon, MousePointerClick, Music, Palette, Rocket, Shuffle, Target, Trophy, Volume2, VolumeX, X, Zap,
+  ArrowLeft, Atom, BookOpen, Calculator, Check, Code, Delete, Globe, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
+  LucideIcon, Music, Rocket, Shuffle, Trophy, Volume2, VolumeX,
 } from 'lucide-react';
 import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
+import {
+  Body, Current, EASE, gameStyles, Hud, Intro, isSoundOn, keepFocus, normalize, pickOther, play, PlayProps, random, Result, Save, setSoundOn,
+  shuffle, sound, STAR, tiles, Trail, useCountdown, useKeys, useTimers,
+} from '../games/kit';
+import { LampGame, LOGIC_ICONS, logicStyles, MergeGame, RobotGame, SeriesGame, SudokuGame } from '../games/logic';
+import { useAuth } from '../context/AuthContext';
+import { readGuestRecords, saveGuestRecord } from '../lib/records';
 import '../styles/premium.css';
-
-const EASE = 'cubic-bezier(.16, 1, .3, 1)';
-
-const starPoints = (r: number, c: number) =>
-  Array.from({ length: 16 }, (_, i) => {
-    const radius = i % 2 ? r * 0.7654 : r;
-    return [c + radius * Math.cos((i * Math.PI) / 8), c + radius * Math.sin((i * Math.PI) / 8)].map((n) => n.toFixed(2));
-  });
-const STAR = `polygon(${starPoints(50, 50).map(([x, y]) => `${x}% ${y}%`).join(',')})`;
-const tiles = (fill: string, hole: string) => {
-  const star = (r: number, color: string) => `<polygon points='${starPoints(r, 48).map((p) => p.join(',')).join(' ')}' fill='${color}'/>`;
-  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>${star(46, fill)}${star(18, hole)}</svg>`)}")`;
-};
-
-const gameStyles = `
-.g-big-star { clip-path: ${STAR}; background: #F4B942; }
-.g-button { height: 56px; padding: 0 32px; border-radius: 999px; background: var(--deep); color: var(--on-deep); font-size: 18px; font-weight: 700; transition: background-color .3s ease, transform .3s ${EASE}, opacity .3s ease; }
-.g-button:hover:not(:disabled) { transform: scale(1.04); }
-.g-button:active:not(:disabled) { transform: scale(.96); }
-.g-button:disabled { opacity: .45; }
-.g-link { min-height: 44px; font-weight: 600; color: #101B3F; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-.g-input { height: 56px; border-radius: 14px; border: 2px solid #8C99B8; background: #fff; text-align: center; font-size: 22px; font-weight: 700; color: #101B3F; }
-.g-pad { touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color .15s ease, transform .25s ${EASE}; }
-.g-pad:active { transform: scale(.985); }
-.g-card { perspective: 700px; }
-.g-card-inner { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .6s ${EASE}; }
-.g-card.is-open .g-card-inner { transform: rotateY(180deg); }
-.g-face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
-.g-face.is-front { transform: rotateY(180deg); }
-.g-timebar { transform-origin: left; animation: g-drain linear forwards; }
-.g-caret { box-shadow: -3px 0 0 var(--deep); }
-.g-board { background: color-mix(in srgb, var(--room) 9%, #fff); }
-.g-star { clip-path: ${STAR}; }
-.g-key { display: flex; align-items: center; justify-content: center; flex: 1 1 0; max-width: 58px; height: clamp(38px, 5.6svh, 54px); border-radius: 12px; background: #fff; color: #56617F; font-size: 18px; font-weight: 700; transition: background-color .15s ease, color .15s ease, transform .25s ${EASE}; }
-.g-key.is-next { background: var(--deep); color: var(--on-deep); transform: translateY(-4px); }
-.g-num { height: clamp(50px, 7.6svh, 70px); border-radius: 18px; background: #fff; color: #101B3F; font-size: 26px; font-weight: 800; }
-@media (hover: hover) { .g-num:hover:not(:disabled) { background: color-mix(in srgb, var(--room) 30%, #fff); } }
-.g-num.is-go { background: var(--deep); color: var(--on-deep); }
-.g-num:disabled { opacity: .45; }
-.g-cell { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; clip-path: ${STAR}; background: var(--deep); color: #fff; font-size: clamp(11px, 1.5svh, 16px); font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color .45s ease, color .45s ease, transform .6s ${EASE}; }
-@media (hover: hover) { .g-cell.is-in:hover { background: #101B3F; transform: scale(1.3); } }
-.g-cell.is-out { background: color-mix(in srgb, var(--room) 16%, #fff); color: #56617F; transform: scale(.8); }
-.g-cell.is-tried { background: #F4B942; color: #101B3F; transform: none; }
-.g-cell.is-found { position: relative; z-index: 1; background: #17A3A0; color: #0A1236; transform: scale(2.4) rotate(45deg); }
-.g-cell.is-found > span { transform: rotate(-45deg); }
-.g-slot { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; max-width: 66px; aspect-ratio: .84; border-radius: 22%; border: 2px solid color-mix(in srgb, var(--room) 45%, #fff); font-weight: 800; font-size: clamp(16px, 5cqw, 34px); color: #101B3F; }
-.g-slot.is-full { border-color: transparent; background: #fff; }
-.g-slot.is-right { background: #17A3A0; color: #0A1236; border-color: transparent; }
-.g-slot.is-wrong { background: #FBDAD7; color: #8C1D18; border-color: transparent; }
-.g-deck { position: relative; width: 100%; max-width: 620px; height: clamp(230px, 38svh, 360px); }
-.g-sheet { position: absolute; inset: 0; border-radius: 1.75rem; }
-.g-sheet.is-yes { transform: translateX(-14px) rotate(-3deg); }
-.g-sheet.is-no { transform: translateX(14px) rotate(3deg); }
-.g-sheet.is-top { transition: transform .5s ${EASE}, background-color .3s ease, color .3s ease; }
-.g-hitter { transition: transform .45s ${EASE}; }
-.g-sound { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .g-rise { animation: g-rise .8s ${EASE} backwards; }
-  .g-pop { animation: g-pop .5s ${EASE}; }
-  .g-shake { animation: g-shake .4s ease; }
-  .g-spin-in { animation: g-spin-in 1.1s ${EASE} backwards; }
-  .g-spark { animation: g-spark .7s ease-out forwards; }
-  .g-turn { animation: g-turn 60s linear infinite; }
-  .g-turn.is-quick { animation-duration: 9s; }
-  .g-letter { animation: g-letter .35s ${EASE}; }
-  .g-dealt { animation: g-dealt .6s ${EASE}; }
-  .g-burst { animation: g-burst 1.2s ${EASE} backwards; }
-  .g-right { animation: g-right .5s ${EASE}; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .g-card-inner, .g-pad, .g-button, .g-key, .g-cell, .g-sheet.is-top, .g-hitter { transition: none; }
-  .g-spark { display: none; }
-}
-@keyframes g-turn { to { transform: rotate(360deg); } }
-@keyframes g-letter { from { transform: translateY(40%) scale(.6); opacity: 0; } }
-@keyframes g-dealt { from { transform: translateY(46px) scale(.92); opacity: 0; } }
-@keyframes g-burst { from { transform: scale(.3) rotate(-90deg); opacity: 0; } }
-@keyframes g-right { 45% { transform: scale(1.1); } }
-@keyframes g-drain { to { transform: scaleX(0); } }
-@keyframes g-rise { from { opacity: 0; transform: translateY(26px); } }
-@keyframes g-pop { from { transform: scale(.8); opacity: .3; } }
-@keyframes g-shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
-@keyframes g-spin-in { from { transform: scale(0) rotate(-200deg); } }
-@keyframes g-spark { from { transform: translate(-50%, -50%) scale(.4); opacity: 1; } to { transform: translate(-50%, -160%) scale(1.4) rotate(90deg); opacity: 0; } }
-`;
-
-// ---------- Umumiy yordamchilar ----------
-
-/** Yangi rekord bo'lsa true qaytaradi */
-export type Save = (score: number) => boolean;
-export interface PlayProps { save: Save }
-
-/** Ochiq o'yin: natija sahifasi rekord bilan solishtiradi */
-const Current = createContext<{ game: Game | null; best: number }>({ game: null, best: 0 });
-
-// ---------- Ovoz ----------
-
-const SOUND_KEY = 'oyin-ovozi';
-const readSound = () => { try { return localStorage.getItem(SOUND_KEY) !== 'yoq'; } catch { return true; } };
-let soundOn = readSound();
-let audio: AudioContext | null = null;
-
-/** Fayl yuklanmaydi: qisqa notalar brauzerning o'zida hosil bo'ladi */
-function play(notes: number[], length = 0.14, gap = 0.08) {
-  if (!soundOn) return;
-  try {
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') void audio.resume();
-    const context = audio;
-    notes.forEach((frequency, i) => {
-      const at = context.currentTime + i * gap;
-      const tone = context.createOscillator();
-      const volume = context.createGain();
-      tone.type = 'triangle';
-      tone.frequency.value = frequency;
-      volume.gain.setValueAtTime(0.0001, at);
-      volume.gain.exponentialRampToValueAtTime(0.16, at + 0.012);
-      volume.gain.exponentialRampToValueAtTime(0.0001, at + length);
-      tone.connect(volume).connect(context.destination);
-      tone.start(at);
-      tone.stop(at + length + 0.03);
-    });
-  } catch { /* ovozsiz ham o'ynaladi */ }
-}
-const sound = {
-  tap: () => play([420], 0.07),
-  right: () => play([660, 880]),
-  wrong: () => play([220, 165], 0.2, 0.1),
-  end: () => play([523, 392], 0.22, 0.12),
-  record: () => play([523, 659, 784, 1047], 0.26, 0.1),
-};
-
-const random = (max: number) => Math.floor(Math.random() * max);
-const shuffle = <T,>(list: readonly T[]) => {
-  const result = [...list];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = random(i + 1);
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-};
-/** Oldingisidan boshqa tasodifiy element */
-const pickOther = <T,>(list: readonly T[], previous?: T) => {
-  const rest = list.filter((item) => item !== previous);
-  return rest[random(rest.length)];
-};
-const normalize = (value: string) => value.replace(/[ʻʼ‘’`´]/g, "'");
-
-/** Klaviatura butun sahifada ishlaydi, lekin tugma ustidagi Enter va bo'sh joyga tegmaydi */
-function useKeys(onKey: (key: string) => boolean | void) {
-  const handler = useRef(onKey);
-  handler.current = onKey;
-  useEffect(() => {
-    const listen = (e: globalThis.KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
-      const target = e.target as HTMLElement;
-      if (target.closest('input, textarea')) return;
-      if ((e.key === 'Enter' || e.key === ' ') && target.closest('button, a')) return;
-      if (handler.current(e.key)) e.preventDefault();
-    };
-    window.addEventListener('keydown', listen);
-    return () => window.removeEventListener('keydown', listen);
-  }, []);
-}
-/** Sichqoncha bilan bosilgan tugma fokusni olmaydi: keyingi Enter shu tugmani qayta bosib yubormaydi */
-const keepFocus = (e: MouseEvent) => e.preventDefault();
-/** Ekranda klaviatura ochib yubormaslik uchun: faqat sichqonchali qurilmada fokus beriladi */
-const hasMouse = () => window.matchMedia('(pointer: fine)').matches;
-
-/** O'yin almashtirilganda o'zi tozalanadigan setTimeout */
-function useTimers() {
-  const ids = useRef<number[]>([]);
-  const clear = useCallback(() => {
-    ids.current.forEach((id) => window.clearTimeout(id));
-    ids.current = [];
-  }, []);
-  const after = useCallback((ms: number, run: () => void) => { ids.current.push(window.setTimeout(run, ms)); }, []);
-  useEffect(() => clear, [clear]);
-  return { after, clear };
-}
-
-function useCountdown(seconds: number, running: boolean, onEnd: () => void, round: number | string = 0) {
-  const [left, setLeft] = useState(seconds);
-  const end = useRef(onEnd);
-  end.current = onEnd;
-  useEffect(() => {
-    if (!running) return;
-    setLeft(seconds);
-    const until = performance.now() + seconds * 1000;
-    const id = window.setInterval(() => {
-      const next = Math.max(0, Math.ceil((until - performance.now()) / 1000));
-      setLeft(next);
-      if (next === 0) {
-        window.clearInterval(id);
-        end.current();
-      }
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [seconds, running, round]);
-  return left;
-}
-
-function Hud({ children, time }: { children?: ReactNode; time?: { left: number; total: number; running: boolean; round?: number | string } }) {
-  const hurry = !!time && time.left <= 5;
-  return (
-    <>
-      {time?.running && (
-        <span key={time.round} aria-hidden="true" className={`g-timebar absolute inset-x-0 top-0 h-2 ${hurry ? 'bg-[#D6453D]' : 'bg-[#17A3A0]'}`} style={{ animationDuration: `${time.total}s` }} />
-      )}
-      <div className="flex min-h-8 w-full items-center justify-between gap-4 text-lg font-semibold text-[#56617F]">
-        <div>{children}</div>
-        {time && (
-          <div className={hurry && time.running ? 'text-[#B3261E]' : ''}>
-            <span className="text-2xl font-extrabold tabular-nums">{time.left}</span> soniya
-          </div>
-        )}
-      </div>
-    </>
-  );
-}
-
-const Body = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
-  <div className={`flex w-full flex-1 flex-col items-center justify-center py-5 text-center ${className}`}>{children}</div>
-);
-
-/** O'yin nomidan chiqqan naqsh */
-function Pattern({ className = '', depth = 8 }: { className?: string; depth?: number }) {
-  const { game } = useContext(Current);
-  return <CourseRosette name={game?.name ?? ''} className={className} depth={depth} />;
-}
-
-function Intro({ icon: Icon, onStart, children }: { icon: LucideIcon; onStart: () => void; children: ReactNode }) {
-  return (
-    <Body>
-      <span aria-hidden="true" className="relative flex aspect-square w-[min(74vw,40svh)] max-w-[400px] items-center justify-center text-[color:var(--on-deep)]">
-        <span className="g-burst absolute inset-0 text-[color:var(--deep)]"><Pattern className="g-turn h-full w-full" /></span>
-        <span className="g-big-star g-spin-in absolute inset-[26%]" style={{ background: 'var(--deep)' }} />
-        <Icon className="relative h-[19%] w-[19%]" strokeWidth={1.6} />
-      </span>
-      <p className="mb-7 mt-5 max-w-md text-balance text-xl leading-relaxed text-[#56617F]">{children}</p>
-      <button type="button" onClick={onStart} className="g-button">O'yinni boshlash</button>
-    </Body>
-  );
-}
-
-function Result({ value, unit, record, children, onAgain }: { value: number; unit: string; record: boolean; children?: ReactNode; onAgain: () => void }) {
-  const [shown, setShown] = useState(0);
-  // Tez bosayotgan odam natijani ko'rmay qayta boshlab yubormasin
-  const [ready, setReady] = useState(false);
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const { game, best } = useContext(Current);
-  const gap = Math.abs(best - value);
-
-  useEffect(() => {
-    titleRef.current?.focus({ preventScroll: true });
-    if (record) sound.record();
-    else sound.end();
-    if (record) confetti({ particleCount: 110, spread: 75, origin: { y: 0.55 }, colors: ['#F4B942', '#17A3A0', '#3158CC', '#D6453D'], disableForReducedMotion: true });
-    const timer = window.setTimeout(() => setReady(true), 800);
-    let frame = 0;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setShown(value);
-    else {
-      const start = performance.now();
-      const tick = (now: number) => {
-        const t = Math.min(1, Math.max(0, (now - start) / 900));
-        setShown(Math.round(value * (1 - (1 - t) ** 3)));
-        if (t < 1) frame = requestAnimationFrame(tick);
-      };
-      frame = requestAnimationFrame(tick);
-    }
-    return () => { window.clearTimeout(timer); cancelAnimationFrame(frame); };
-  }, [value, record]);
-
-  return (
-    <Body>
-      <div className="relative flex aspect-square w-[min(82vw,44svh)] max-w-[440px] items-center justify-center text-[#101B3F]">
-        <span aria-hidden="true" className="g-burst absolute inset-0 text-[color:var(--deep)]"><Pattern className="g-turn h-full w-full" /></span>
-        <span aria-hidden="true" className="g-big-star g-spin-in absolute inset-[21%]" />
-        <span className="relative" aria-hidden="true">
-          <span className="block text-[clamp(2.75rem,8svh,4.5rem)] font-extrabold leading-none tracking-tight tabular-nums">{shown}</span>
-          <span className="mt-1 block font-semibold">{unit}</span>
-        </span>
-        <span className="sr-only">{value} {unit}</span>
-      </div>
-      <h3 ref={titleRef} tabIndex={-1} className="mt-3 text-4xl font-extrabold tracking-tight outline-none lg:text-5xl">{record ? 'Yangi rekord!' : "O'yin tugadi"}</h3>
-      {children && <p className="mt-2 max-w-md text-lg text-[#56617F]">{children}</p>}
-      {!record && best > 0 && game && <p className="mt-1 text-lg font-semibold">{gap === 0 ? 'Rekordingizni takrorladingiz.' : `Rekordingizgacha ${gap} ${game.unit} qoldi.`}</p>}
-      <button type="button" disabled={!ready} onClick={onAgain} className="g-button mt-6">Yana o'ynash</button>
-    </Body>
-  );
-}
-
-/** Javoblar yo'li: har bir savol bitta yulduzcha */
-function Trail({ total, results, label }: { total: number; results: boolean[]; label?: string }) {
-  return (
-    <div className="flex flex-wrap gap-1 sm:gap-1.5" role="img" aria-label={label ?? `${total} ta savoldan ${results.length} tasi o'tdi, ${results.filter(Boolean).length} ta to'g'ri`}>
-      {Array.from({ length: total }, (_, i) => (
-        <span key={`${i}-${i < results.length}`} className={`h-4 w-4 sm:h-5 sm:w-5 ${i < results.length ? 'g-pop' : ''}`} style={{ clipPath: STAR, background: i >= results.length ? '#CBD6EA' : results[i] ? '#17A3A0' : '#D6453D' }} />
-      ))}
-    </div>
-  );
-}
 
 // ---------- 1. Tez yozish ----------
 
@@ -567,121 +270,7 @@ function MemoryGame({ save }: PlayProps) {
   );
 }
 
-// ---------- 4. Reaksiya ----------
-
-function ReactionGame({ save }: PlayProps) {
-  const [phase, setPhase] = useState<'idle' | 'waiting' | 'ready' | 'early' | 'done'>('idle');
-  const [result, setResult] = useState({ ms: 0, record: false });
-  const shownAt = useRef(0);
-  const { after, clear } = useTimers();
-
-  const start = () => {
-    clear();
-    setPhase('waiting');
-    after(2000 + Math.random() * 3000, () => setPhase('ready'));
-  };
-  // Vaqt rang ekranga chiqqan kadrdan hisoblanadi
-  useEffect(() => {
-    if (phase !== 'ready') return;
-    shownAt.current = performance.now();
-    const frame = requestAnimationFrame((now) => { shownAt.current = now; });
-    return () => cancelAnimationFrame(frame);
-  }, [phase]);
-
-  const press = () => {
-    if (phase === 'ready') {
-      const ms = Math.max(1, Math.round(performance.now() - shownAt.current));
-      sound.right();
-      setResult({ ms, record: save(ms) });
-      setPhase('done');
-    } else if (phase === 'waiting') {
-      clear();
-      sound.wrong();
-      setPhase('early');
-    } else start();
-  };
-
-  if (phase === 'done') return <Result value={result.ms} unit="millisekund" record={result.record} onAgain={start} />;
-  const look = {
-    idle: ['text-[#101B3F] [--tone:var(--room)]', 'Boshlash uchun bosing', "Keyin maydon yashil bo'lishini kuting"],
-    waiting: ['[--tone:#fff] bg-[#F4B942] text-[#101B3F]', 'Kuting', "Yashil bo'lishi bilan bosing"],
-    ready: ['[--tone:#0A1236] bg-[#0B7F55] text-white', 'Bosing!', ''],
-    early: ['[--tone:#fff] bg-[#FBDAD7] text-[#7D1610]', 'Shoshildingiz', "Yashil rangni kutish kerak edi. Qayta urinish uchun bosing"],
-  }[phase];
-  return (
-    <button
-      type="button"
-      onPointerDown={(e) => { if (e.button === 0) press(); }}
-      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); press(); } }}
-      className={`g-pad absolute inset-0 flex flex-col items-center justify-center overflow-hidden rounded-[inherit] px-6 ${look[0]}`}
-    >
-      <span aria-hidden="true" className={`absolute left-1/2 top-1/2 text-[color:var(--tone)] aspect-square w-[min(150vw,118svh)] -translate-x-1/2 -translate-y-1/2 lg:w-[min(64vw,118svh)] ${phase === 'ready' ? 'g-burst' : ''}`}>
-        <Pattern className={`g-turn h-full w-full ${phase === 'waiting' ? 'is-quick' : ''}`} />
-      </span>
-      <span aria-live="assertive" className="relative">
-        <span key={phase} className={`block text-[clamp(2.75rem,8vw,6.5rem)] font-extrabold leading-none tracking-[-0.05em] ${phase === 'early' ? 'g-shake' : ''}`}>{look[1]}</span>
-        <span className="mx-auto mt-4 block max-w-md text-xl font-semibold">{look[2]}</span>
-      </span>
-    </button>
-  );
-}
-
-// ---------- 5. Son topish ----------
-
-function GuessGame({ save }: PlayProps) {
-  const [secret, setSecret] = useState(() => random(100) + 1);
-  const [guesses, setGuesses] = useState<number[]>([]);
-  const [value, setValue] = useState('');
-  const [error, setError] = useState('');
-  const [done, setDone] = useState<{ record: boolean } | null>(null);
-  const { after, clear } = useTimers();
-  const found = guesses.includes(secret);
-  const low = Math.max(1, ...guesses.filter((g) => g < secret).map((g) => g + 1));
-  const high = Math.min(100, ...guesses.filter((g) => g > secret).map((g) => g - 1));
-  const last = guesses[guesses.length - 1];
-
-  const start = () => { clear(); setSecret(random(100) + 1); setGuesses([]); setValue(''); setError(''); setDone(null); };
-  const submit = (e: FormEvent) => { e.preventDefault(); take(Number(value)); };
-  const take = (guess: number) => {
-    if (found) return;
-    if (!guess || guess < 1 || guess > 100) { setError('1 dan 100 gacha son yozing.'); return; }
-    const all = [...guesses, guess];
-    setGuesses(all);
-    setValue('');
-    setError('');
-    if (guess === secret) {
-      sound.right();
-      after(1300, () => setDone({ record: save(all.length) }));
-    } else sound.tap();
-  };
-
-  if (done) return <Result value={guesses.length} unit="urinish" record={done.record} onAgain={start}>Yashiringan son {secret} edi.</Result>;
-  return (
-    <>
-      <Hud>{guesses.length} ta urinish</Hud>
-      <Body>
-        <p key={guesses.length} className="g-pop text-[clamp(2.25rem,5vw,3.75rem)] font-extrabold leading-tight tracking-tight" aria-live="polite">
-          {last === undefined ? 'Son yashirildi' : found ? `Topdingiz: ${secret}` : last < secret ? `${last} dan katta` : `${last} dan kichik`}
-        </p>
-        <p className="mt-1 text-lg text-[#56617F]">{found ? '' : `Son ${low} va ${high} oralig'ida`}&nbsp;</p>
-        {/* Sichqoncha va barmoq uchun. Klaviatura bilan pastdagi maydondan o'ynaladi. */}
-        <div aria-hidden="true" className="mt-4 grid w-full max-w-[min(520px,44svh)] grid-cols-10 gap-[3px] max-lg:max-w-[min(480px,46svh)]">
-          {Array.from({ length: 100 }, (_, i) => i + 1).map((n) => {
-            const look = found && n === secret ? 'is-found' : guesses.includes(n) ? 'is-tried' : n < low || n > high || found ? 'is-out' : 'is-in';
-            return <button key={n} type="button" tabIndex={-1} onClick={() => { if (look === 'is-in') take(n); }} className={`g-cell ${look}`} style={{ transitionDelay: last && look === 'is-out' ? `${Math.min(500, Math.abs(n - last) * 12)}ms` : undefined }}><span>{n}</span></button>;
-          })}
-        </div>
-        <form onSubmit={submit} noValidate className="mt-5 flex gap-3">
-          <input autoFocus={hasMouse()} inputMode="numeric" autoComplete="off" aria-label="Taxminingiz" aria-invalid={!!error} aria-describedby="guess-error" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 3))} className="g-input w-28" />
-          <button type="submit" disabled={found} className="g-button">Tekshirish</button>
-        </form>
-        <p id="guess-error" role="alert" className="mt-2 min-h-6 font-semibold text-[#B3261E]">{error}</p>
-      </Body>
-    </>
-  );
-}
-
-// ---------- 6. So'z topish ----------
+// ---------- 4. So'z topish ----------
 
 const WORDS: [string, string][] = [
   ['DASTURLASH', 'Kompyuterga buyruq yozish ishi'],
@@ -771,207 +360,7 @@ function WordScramble({ save }: PlayProps) {
   );
 }
 
-// ---------- 7. Mantiq ----------
-
-const STATEMENTS = [
-  { text: 'JavaScript faqat brauzerda ishlaydi.', answer: false },
-  { text: 'Python dasturlash tili 1991 yilda chiqqan.', answer: true },
-  { text: 'HTML dasturlash tili hisoblanadi.', answer: false },
-  { text: 'React Facebook jamoasi tomonidan yaratilgan.', answer: true },
-  { text: "CSS yordamida ma'lumotlar bazasi boshqariladi.", answer: false },
-  { text: 'Bir bayt 8 bitdan iborat.', answer: true },
-  { text: 'Java va JavaScript bitta tilning ikki nomi.', answer: false },
-  { text: "Git kod o'zgarishlari tarixini saqlaydi.", answer: true },
-  { text: "Kompyuter o'chsa ham operativ xotiradagi ma'lumot saqlanib qoladi.", answer: false },
-  { text: 'Ikkilik sanoq sistemasida faqat 0 va 1 raqamlari bor.', answer: true },
-  { text: 'Bir megabayt bir gigabaytdan katta.', answer: false },
-  { text: "TypeScript kodi ishga tushishdan oldin odatda JavaScript'ga aylantiriladi.", answer: true },
-  { text: 'PNG rasmda shaffof fon saqlab bo\'lmaydi.', answer: false },
-  { text: "Excel'da formula = belgisidan boshlanadi.", answer: true },
-  { text: 'Google Chrome operatsion tizim hisoblanadi.', answer: false },
-  { text: 'HTTPS orqali yuborilgan ma\'lumot shifrlanadi.', answer: true },
-];
-const QUIZ_LENGTH = 10;
-const newQuiz = () => shuffle(STATEMENTS).slice(0, QUIZ_LENGTH);
-
-function TrueFalseQuiz({ save }: PlayProps) {
-  const [questions, setQuestions] = useState(newQuiz);
-  const [results, setResults] = useState<boolean[]>([]);
-  const [index, setIndex] = useState(0);
-  const [done, setDone] = useState<{ record: boolean } | null>(null);
-  const { after, clear } = useTimers();
-  const answered = results.length > index;
-  const right = results.filter(Boolean).length;
-
-  const start = () => { clear(); setQuestions(newQuiz()); setResults([]); setIndex(0); setDone(null); };
-  const answer = (value: boolean) => {
-    if (answered || done) return;
-    const correct = value === questions[index].answer;
-    const all = [...results, correct];
-    setResults(all);
-    if (correct) sound.right();
-    else sound.wrong();
-    after(correct ? 900 : 1700, () => {
-      if (all.length < questions.length) setIndex(all.length);
-      else setDone({ record: save(all.filter(Boolean).length * 10) });
-    });
-  };
-  useKeys((key) => {
-    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false;
-    answer(key === 'ArrowLeft');
-    return true;
-  });
-
-  if (done) return <Result value={right * 10} unit="ball" record={done.record} onAgain={start}>{questions.length} ta savoldan {right} tasi to'g'ri.</Result>;
-  const { text, answer: truth } = questions[index];
-  const correct = results[index];
-  return (
-    <>
-      <Hud><Trail total={questions.length} results={results} /></Hud>
-      <Body>
-        <div className="g-deck">
-          {index < questions.length - 2 && <span aria-hidden="true" className="g-sheet rotate-6 bg-[#F4B942]" />}
-          {index < questions.length - 1 && <span aria-hidden="true" className="g-sheet -rotate-3 bg-[#8FB0FF]" />}
-          <div key={index} className="g-dealt absolute inset-0">
-            <div
-              className={`g-sheet is-top flex flex-col items-center justify-center overflow-hidden px-6 sm:px-12 ${answered ? (truth ? 'is-yes' : 'is-no') : ''}`}
-              style={{ background: !answered ? '#101B4D' : correct ? '#17A3A0' : '#FBDAD7', color: !answered ? '#fff' : correct ? '#0A1236' : '#7D1610' }}
-            >
-              <span aria-hidden="true" className="absolute -right-24 -top-24 h-80 w-80 opacity-60"><Pattern className="h-full w-full" depth={6} /></span>
-              <p className="relative text-balance text-[clamp(1.55rem,3.2vw,2.6rem)] font-bold leading-snug tracking-tight" aria-live="polite">{text}</p>
-              <p aria-live="assertive" className="relative mt-3 min-h-8 text-xl font-bold">{answered && (correct ? 'Topdingiz' : `Aslida bu ${truth ? "to'g'ri" : "noto'g'ri"}`)}</p>
-            </div>
-          </div>
-        </div>
-        <div className="mt-10 grid w-full max-w-[620px] grid-cols-2 gap-3">
-          {[true, false].map((value) => (
-            <button key={String(value)} type="button" aria-disabled={answered} onClick={() => answer(value)} className="g-pad flex h-20 items-center justify-center gap-2 rounded-full text-xl font-extrabold text-white transition-opacity" style={{ background: value ? '#0B7F55' : '#C8372F', opacity: answered && value !== truth ? 0.3 : 1 }}>
-              {value ? <Check aria-hidden="true" className="h-7 w-7" strokeWidth={3} /> : <X aria-hidden="true" className="h-7 w-7" strokeWidth={3} />}
-              {value ? "To'g'ri" : "Noto'g'ri"}
-            </button>
-          ))}
-        </div>
-      </Body>
-    </>
-  );
-}
-
-// ---------- 8. Klik tezligi ----------
-
-function ClickCounter({ save }: PlayProps) {
-  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
-  const [clicks, setClicks] = useState(0);
-  const [sparks, setSparks] = useState<{ id: number; x: number; y: number }[]>([]);
-  const [record, setRecord] = useState(false);
-  const left = useCountdown(10, phase === 'play', () => { setRecord(save(clicks)); setPhase('done'); });
-
-  const start = () => { setClicks(0); setSparks([]); setPhase('play'); };
-  const hit = (x: number, y: number) => {
-    play([300 + Math.min(clicks, 110) * 6], 0.06);
-    setClicks((n) => n + 1);
-    setSparks((list) => [...list.slice(-9), { id: (list[list.length - 1]?.id ?? 0) + 1, x, y }]);
-  };
-
-  if (phase === 'intro') return <Intro icon={MousePointerClick} onStart={start}>Boshlagach, katta maydonni 10 soniya davomida tez-tez bosing.</Intro>;
-  if (phase === 'done') return <Result value={clicks} unit="marta" record={record} onAgain={start}>Soniyasiga o'rtacha {(clicks / 10).toFixed(1).replace('.', ',')} marta bosdingiz.</Result>;
-  return (
-    <>
-      <Hud time={{ left, total: 10, running: true }} />
-      <button
-        type="button"
-        aria-label={`Bosing. Hozircha ${clicks} marta`}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          const box = e.currentTarget.getBoundingClientRect();
-          hit(e.clientX - box.left, e.clientY - box.top);
-        }}
-        onKeyDown={(e) => {
-          if ((e.key !== 'Enter' && e.key !== ' ') || e.repeat) return;
-          e.preventDefault();
-          hit(e.currentTarget.clientWidth / 2, e.currentTarget.clientHeight / 2);
-        }}
-        className="g-pad relative mt-4 flex min-h-[300px] w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#101B4D] text-white"
-      >
-        {/* Naqsh har bosishda buriladi va kattalashadi */}
-        <span aria-hidden="true" className="g-hitter absolute left-1/2 top-1/2 -ml-[min(43vw,32svh)] -mt-[min(43vw,32svh)] h-[min(86vw,64svh)] w-[min(86vw,64svh)]" style={{ transform: `scale(${0.75 + Math.min(clicks, 100) * 0.008}) rotate(${clicks * 9}deg)`, color: 'var(--room)' }}>
-          <Pattern className="h-full w-full" />
-          <span className="g-star absolute inset-[24%]" style={{ background: 'var(--room)' }} />
-        </span>
-        {sparks.map((s) => <span key={s.id} aria-hidden="true" className="g-spark g-big-star absolute h-16 w-16" style={{ left: s.x, top: s.y }} />)}
-        <span className="relative text-[clamp(4.5rem,11vw,8rem)] font-extrabold leading-none tracking-tighter tabular-nums text-[#101B3F]">{clicks}</span>
-      </button>
-    </>
-  );
-}
-
-// ---------- 9. Rang va so'z ----------
-
-const INKS = [
-  { name: 'Qizil', hex: '#D92D20' },
-  { name: "Ko'k", hex: '#2159E8' },
-  { name: 'Yashil', hex: '#138A3E' },
-  { name: 'Sariq', hex: '#D9A400' },
-  { name: 'Binafsha', hex: '#8A2BE2' },
-];
-const newInk = (previous?: { word: string }) => {
-  const word = pickOther(INKS, INKS.find((i) => i.name === previous?.word));
-  const ink = Math.random() < 0.15 ? word : pickOther(INKS, word);
-  return { word: word.name, ink, options: shuffle(INKS) };
-};
-
-function StroopTest({ save }: PlayProps) {
-  const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
-  const [round, setRound] = useState(() => newInk());
-  const [turn, setTurn] = useState(0);
-  const [score, setScore] = useState(0);
-  const [lives, setLives] = useState(3);
-  const [wrong, setWrong] = useState(false);
-  const [record, setRecord] = useState(false);
-
-  const finish = () => { setRecord(save(score)); setPhase('done'); };
-  const left = useCountdown(45, phase === 'play', finish);
-  const start = () => { setRound(newInk()); setTurn(0); setScore(0); setLives(3); setWrong(false); setPhase('play'); };
-  const answer = (name: string) => {
-    const correct = name === round.ink.name;
-    setWrong(!correct);
-    if (correct) sound.right();
-    else sound.wrong();
-    if (correct) setScore(score + 10);
-    else {
-      setLives(lives - 1);
-      if (lives === 1) { finish(); return; }
-    }
-    setTurn(turn + 1);
-    setRound(newInk(round));
-  };
-
-  if (phase === 'intro') return <Intro icon={Palette} onStart={start}>So'z nimani anglatishiga emas, harflar qaysi rangda yozilganiga qarang.</Intro>;
-  if (phase === 'done') return <Result value={score} unit="ball" record={record} onAgain={start}>{lives > 0 ? 'Vaqt tugadi.' : 'Jonlar tugadi.'} {score / 10} ta rangni to'g'ri topdingiz.</Result>;
-  return (
-    <>
-      <Hud time={{ left, total: 45, running: true }}>
-        <span className="flex items-center gap-5">
-          <span className="flex gap-1" role="img" aria-label={`${lives} ta jon qoldi`}>
-            {[1, 2, 3].map((n) => <Heart key={n} className={`h-6 w-6 ${n <= lives ? 'fill-[#D6453D] text-[#D6453D]' : 'text-[#8C99B8]'}`} />)}
-          </span>
-          <span><span className="text-2xl font-extrabold tabular-nums text-[#101B3F]">{score}</span> ball</span>
-        </span>
-      </Hud>
-      <Body>
-        <div key={turn} className={wrong ? 'g-shake' : 'g-pop'}>
-          <p className="text-[clamp(4rem,13vw,11rem)] font-extrabold leading-none tracking-[-0.06em]" style={{ color: round.ink.hex }}>{round.word}</p>
-        </div>
-        <div className="mt-10 flex w-full max-w-2xl flex-wrap justify-center gap-3">
-          {round.options.map((o) => (
-            <button key={o.name} type="button" onClick={() => answer(o.name)} className="g-pad h-18 min-w-[30%] flex-1 rounded-full bg-[#101B4D] px-3 text-lg font-bold text-white hover:bg-[#2443A8] sm:text-xl">{o.name}</button>
-          ))}
-        </div>
-      </Body>
-    </>
-  );
-}
-
-// ---------- 10. Ketma-ketlik ----------
+// ---------- 5. Ketma-ketlik ----------
 
 const PADS = [
   { name: 'Qizil', dim: '#8E2F33', lit: '#FF6B5E', note: 330, corner: '50% 18px 18px 18px' },
@@ -1055,22 +444,30 @@ const demoStyles = `
 .k-cards > span { position: relative; width: min(24cqw, 25cqh); aspect-ratio: 1; transform-style: preserve-3d; }
 .k-cards em { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 16%; backface-visibility: hidden; }
 .k-cards em:last-child { background: #F4F7FB; transform: rotateY(180deg); }
-.k-star { clip-path: ${STAR}; display: flex; align-items: center; justify-content: center; width: min(76cqh, 60cqw); aspect-ratio: 1; }
-.k-star svg { width: 40%; height: 40%; }
-.k-guess { width: 74cqw; }
-.k-guess > div { height: 1.1em; overflow: hidden; font-size: min(50cqh, 30cqw); text-align: center; }
-.k-guess > div span { display: block; height: 1.1em; line-height: 1.1em; }
-.k-guess > p { position: relative; height: max(8px, 5cqh); margin-top: 5cqh; overflow: hidden; border-radius: 99px; background: rgba(255,255,255,.28); }
-.k-guess > p i { position: absolute; inset: 0; background: #fff; transform-origin: left; }
 .k-letters { display: flex; gap: 1.4cqw; }
 .k-letters span { display: flex; align-items: center; justify-content: center; width: min(13cqw, 34cqh); aspect-ratio: .86; border-radius: 18%; background: #F4F7FB; color: #101B3F; font-size: min(8.5cqw, 22cqh); letter-spacing: 0; transform: translate(calc(var(--to) * (100% + 1.4cqw)), var(--lift)) rotate(var(--tilt)); }
-.k-quiz { display: flex; gap: 5cqw; }
-.k-quiz span { display: flex; align-items: center; justify-content: center; width: min(38cqw, 58cqh); aspect-ratio: 1; border-radius: 50%; color: #fff; }
-.k-quiz svg { width: 50%; height: 50%; }
-.k-tap { position: relative; display: flex; }
-.k-tap .k-star { width: min(74cqw, 62cqh); }
-.k-tap > i { position: absolute; left: 50%; top: 50%; width: 22cqw; height: 22cqw; margin: -11cqw; clip-path: ${STAR}; background: #fff; opacity: 0; }
-.k-ink { font-size: min(46cqh, 21cqw); color: #2159E8; }
+.k-star { clip-path: ${STAR}; }
+.k-robot { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.6cqw; width: min(78cqw, 150cqh); position: relative; }
+.k-robot span { aspect-ratio: 1; border-radius: 18%; background: rgba(255,255,255,.18); }
+.k-robot .is-goal { background: #F4B942; clip-path: ${STAR}; }
+.k-robot .is-bot { position: absolute; left: 0; top: 0; width: calc((100% - 6.4cqw) / 5); display: flex; align-items: center; justify-content: center; background: #fff; color: #7A35DB; clip-path: ${STAR}; border-radius: 0; }
+.k-robot svg { width: 62%; height: 62%; }
+.k-merge { position: relative; width: min(76cqw, 120cqh); height: min(34cqw, 54cqh); font-size: min(17cqw, 27cqh); }
+.k-merge span { position: absolute; top: 0; width: min(34cqw, 54cqh); height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 18%; background: #2443A8; color: #fff; }
+.k-merge span:nth-child(1) { left: 0; }
+.k-merge span:nth-child(2) { right: 0; }
+.k-merge span:nth-child(3) { right: 0; background: #F4B942; color: #101B3F; opacity: 0; }
+.k-sudoku { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4cqw; width: min(80cqw, 60cqh); font-size: min(15cqw, 11cqh); }
+.k-sudoku span { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; border-radius: 20%; background: #fff; color: #101B3F; }
+.k-sudoku .is-blank { background: #101B4D; color: #fff; }
+.k-lights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3cqmin; width: min(84cqh, 72cqw); }
+.k-lights span { aspect-ratio: 1; clip-path: ${STAR}; background: #0A3F33; }
+.k-lights .is-lit { background: #F4B942; }
+.k-series { display: flex; align-items: center; gap: 4.5cqw; font-size: min(32cqh, 11.5cqw); }
+.k-series span:last-child { position: relative; display: flex; align-items: center; justify-content: center; width: 2em; aspect-ratio: 1; color: #101B3F; }
+.k-series i { position: absolute; inset: 0; clip-path: ${STAR}; background: #F4B942; }
+.k-series b { position: relative; font-weight: inherit; }
+.k-series b + b { position: absolute; opacity: 0; }
 .k-pads { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqmin; width: min(78cqh, 72cqw); aspect-ratio: 1; }
 
 .k-tile { position: relative; overflow: hidden; border-radius: 1.75rem; text-align: left; background: var(--room); color: var(--ink); transition: transform .6s ${EASE}; -webkit-tap-highlight-color: transparent; }
@@ -1097,15 +494,14 @@ const demoStyles = `
   .is-live .k-sum span { animation: k-sum 2.8s ${EASE}; }
   .is-live .k-cards > .is-pair { animation: k-flip 2.8s ${EASE}; }
   .is-live .k-cards > .is-pair ~ .is-pair { animation-delay: .35s; }
-  .is-live .k-react { animation: k-react 2.8s ease; }
-  .is-live .k-guess > div span { animation: k-guess 2.8s ${EASE}; }
-  .is-live .k-guess > p i { animation: k-range 2.8s ${EASE}; }
   .is-live .k-letters span { animation: k-sort 2.8s ${EASE}; }
-  .is-live .k-quiz span { animation: k-pick 1.4s ${EASE} 2; }
-  .is-live .k-quiz span + span { animation-delay: .7s; }
-  .is-live .k-tap .k-star { animation: k-tap .35s ease 7; }
-  .is-live .k-tap > i { animation: k-spark .7s ease-out calc(var(--n) * .23s) 3; }
-  .is-live .k-ink { animation: k-ink 2.8s steps(1); }
+  .is-live .k-robot .is-bot { animation: k-walk 2.8s ${EASE}; }
+  .is-live .k-merge span:nth-child(1) { animation: k-slide 2.8s ${EASE}; }
+  .is-live .k-merge span:nth-child(3) { animation: k-four 2.8s ${EASE}; }
+  .is-live .k-sudoku .is-blank b { animation: k-digit 2.8s ${EASE}; }
+  .is-live .k-lights .is-late { animation: k-light 2.8s ease; }
+  .is-live .k-series b:nth-of-type(1) { animation: k-hide 2.8s ease; }
+  .is-live .k-series b + b { animation: k-show 2.8s ease; }
   .is-live .k-pads span { animation: k-pad 2.8s ease calc(var(--n) * .6s); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1116,14 +512,14 @@ const demoStyles = `
 @keyframes k-on { from { opacity: 0; } to { opacity: 0; } }
 @keyframes k-sum { 0%, 25% { transform: none; } 40%, 80% { transform: translateY(-100%); } 95%, 100% { transform: none; } }
 @keyframes k-flip { 0% { transform: none; } 25%, 70% { transform: rotateY(180deg); } 95%, 100% { transform: none; } }
-@keyframes k-react { 0%, 38% { background: #F4B942; transform: none; } 44%, 84% { background: #7CF2B4; transform: scale(1.14) rotate(45deg); } 100% { background: #F4B942; transform: none; } }
-@keyframes k-guess { 0%, 8% { transform: none; } 18%, 32% { transform: translateY(-100%); } 42%, 56% { transform: translateY(-200%); } 66%, 88% { transform: translateY(-300%); } 100% { transform: none; } }
-@keyframes k-range { 0%, 8% { transform: none; } 18%, 32% { transform: translateX(50%) scaleX(.5); } 42%, 56% { transform: translateX(50%) scaleX(.25); } 66%, 88% { transform: translateX(61%) scaleX(.03); } 100% { transform: none; } }
 @keyframes k-sort { 30%, 80% { transform: none; } }
-@keyframes k-pick { 0%, 60%, 100% { transform: none; } 25% { transform: scale(1.18); } }
-@keyframes k-tap { 40% { transform: scale(.84); } }
-@keyframes k-spark { from { transform: rotate(var(--a)) translateY(0) scale(.3); opacity: 1; } to { transform: rotate(var(--a)) translateY(-52cqmin) scale(1); opacity: 0; } }
-@keyframes k-ink { 0% { color: #138A3E; } 25% { color: #8A2BE2; } 50% { color: #B45309; } 75% { color: #2159E8; } }
+@keyframes k-walk { 0%, 8% { transform: none; } 22%, 30% { transform: translateX(calc(100% + 1.6cqw)); } 44%, 52% { transform: translateX(calc(200% + 3.2cqw)); } 66%, 74% { transform: translateX(calc(300% + 4.8cqw)); } 88%, 96% { transform: translateX(calc(400% + 6.4cqw)) scale(1.15); } }
+@keyframes k-slide { 0%, 15% { transform: none; } 40%, 85% { transform: translateX(min(42cqw, 66cqh)); } 100% { transform: none; } }
+@keyframes k-four { 0%, 34% { opacity: 0; transform: scale(.7); } 46% { opacity: 1; transform: scale(1.14); } 54%, 85% { opacity: 1; transform: none; } 95%, 100% { opacity: 0; } }
+@keyframes k-digit { 0% { opacity: 1; } 8%, 35% { opacity: 0; transform: scale(0); } 55%, 100% { opacity: 1; transform: none; } }
+@keyframes k-light { 0%, 30% { background: #0A3F33; } 40%, 85% { background: #F4B942; transform: rotate(45deg); } 100% { background: #0A3F33; transform: none; } }
+@keyframes k-hide { 0%, 35% { opacity: 1; } 42%, 88% { opacity: 0; } 96% { opacity: 1; } }
+@keyframes k-show { 0%, 35% { opacity: 0; } 42%, 88% { opacity: 1; } 96% { opacity: 0; } }
 @keyframes k-pad { 0%, 24%, 100% { background: var(--dim); transform: none; } 6%, 16% { background: var(--lit); transform: scale(1.07); } }
 `;
 
@@ -1133,6 +529,11 @@ const LETTERS: [string, number, string, string][] = [['K', 3, '-9%', '-8deg'], [
 const CARD_BACK = tiles('#2443A8', '#14235C');
 
 const DEMOS: Record<string, ReactNode> = {
+  robot: <div className="k-robot">{[0, 1, 2, 3].map((n) => <span key={n} />)}<span className="is-goal" /><span className="is-bot"><ArrowLeft className="rotate-180" strokeWidth={3.4} /></span></div>,
+  merge: <div className="k-merge"><span>2</span><span>2</span><span>4</span></div>,
+  sudoku: <div className="k-sudoku">{[5, 1, 3, 4, 6, 2, 1, 3, 5, 2, 4, 6].map((n, i) => <span key={i} className={i === 4 ? 'is-blank' : ''}><b>{n}</b></span>)}</div>,
+  lights: <div className="k-lights">{[1, 0, 1, 0, 0, 0, 1, 0, 1].map((on, i) => <span key={i} className={on ? 'is-lit' : 'is-late'} />)}</div>,
+  series: <p className="k-series"><span>2</span><span>4</span><span>8</span><span>16</span><span><i /><b>?</b><b>32</b></span></p>,
   typing: <p className="k-type">{[...'Kelajak'].map((c, i) => <b key={i} style={order(i)}>{c}</b>)}<i /></p>,
   math: <p className="k-sum"><span>7 × 8</span><span>56</span></p>,
   memory: (
@@ -1145,12 +546,7 @@ const DEMOS: Record<string, ReactNode> = {
       ))}
     </div>
   ),
-  reaction: <span className="k-star k-react bg-[#F4B942] text-[#0A1236]"><Zap fill="currentColor" /></span>,
-  guess: <div className="k-guess"><div><span>?</span><span>50</span><span>75</span><span>62</span></div><p><i /></p></div>,
   scramble: <div className="k-letters">{LETTERS.map(([c, to, lift, tilt]) => <span key={c} style={{ '--to': to, '--lift': lift, '--tilt': tilt } as CSSProperties}>{c}</span>)}</div>,
-  quiz: <div className="k-quiz"><span className="bg-[#0B7F55]"><Check strokeWidth={3.2} /></span><span className="bg-[#C8372F]"><X strokeWidth={3.2} /></span></div>,
-  clicker: <div className="k-tap">{[0, 1, 2, 3, 4].map((n) => <i key={n} style={{ '--n': n, '--a': `${n * 72 - 30}deg` } as CSSProperties} />)}<span className="k-star bg-[#101B4D] text-white"><MousePointerClick /></span></div>,
-  stroop: <p className="k-ink">Qizil</p>,
   sequence: <div className="k-pads">{PADS.map((p, i) => <span key={p.name} style={{ '--n': [0, 2, 3, 1][i], '--dim': p.dim, '--lit': p.lit, background: p.dim, borderRadius: p.corner } as CSSProperties} />)}</div>,
 };
 
@@ -1161,7 +557,6 @@ export interface Game {
   name: string;
   icon: LucideIcon;
   rule: string;
-  storageKey: string;
   unit: string;
   /** Kichik natija yaxshiroq (vaqt, urinishlar) */
   lower?: boolean;
@@ -1174,29 +569,21 @@ export interface Game {
 }
 
 export const GAMES: Game[] = [
-  { id: 'typing', name: 'Tez yozish', icon: Keyboard, room: '#2F55C8', ink: '#FFFFFF', size: 'wide', rule: 'Berilgan matnni 30 soniyada tez va xatosiz yozing.', storageKey: 'bestWpm', unit: "so'z/daqiqa", Play: TypingTest },
-  { id: 'math', name: 'Matematika', icon: Calculator, room: '#F4B942', ink: '#101B3F', rule: "10 ta misol, har biriga 15 soniya. To'g'ri javob 10 ball.", storageKey: 'bestMathScore', unit: 'ball', Play: MathQuiz },
-  { id: 'memory', name: 'Xotira', icon: LayoutGrid, room: '#1FB5B1', ink: '#0A1236', size: 'tall', rule: "Bir xil rasmli kartalarni juft qilib toping. Harakat qancha kam bo'lsa, shuncha yaxshi.", storageKey: 'bestMemoryMoves', unit: 'harakat', lower: true, Play: MemoryGame },
-  { id: 'reaction', name: 'Reaksiya', icon: Zap, room: '#0B7F55', ink: '#FFFFFF', rule: "Maydon yashil bo'lgan zahoti bosing.", storageKey: 'bestReactionTime', unit: 'ms', lower: true, Play: ReactionGame },
-  { id: 'guess', name: 'Son topish', icon: Target, room: '#7A35DB', ink: '#FFFFFF', size: 'wide', rule: '1 dan 100 gacha yashiringan sonni eng kam urinishda toping.', storageKey: 'bestGuessAttempts', unit: 'urinish', lower: true, Play: GuessGame },
-  { id: 'scramble', name: "So'z topish", icon: Shuffle, room: '#C73E1A', ink: '#FFFFFF', size: 'wide', rule: "Aralashib ketgan harflardan so'z yig'ing. Harflarni bosing yoki klaviaturada yozing.", storageKey: 'bestScrambleScore', unit: 'ball', Play: WordScramble },
-  { id: 'quiz', name: 'Mantiq', icon: Brain, room: '#C9D8FA', ink: '#101B3F', rule: "Gapni o'qing va u to'g'ri yoki noto'g'ri ekanini ayting.", storageKey: 'bestQuizScore', unit: 'ball', Play: TrueFalseQuiz },
-  { id: 'clicker', name: 'Klik tezligi', icon: MousePointerClick, room: '#FF8F6B', ink: '#101B3F', size: 'tall', rule: '10 soniyada necha marta bosa olasiz?', storageKey: 'bestClickCount', unit: 'marta', Play: ClickCounter },
-  { id: 'stroop', name: "Rang va so'z", icon: Palette, room: '#F4F7FB', ink: '#101B3F', size: 'wide', rule: "Harflarning rangini tanlang. 45 soniya va 3 ta jon bor.", storageKey: 'bestStroopScore', unit: 'ball', Play: StroopTest },
-  { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered, room: '#22337F', ink: '#FFFFFF', rule: 'Ranglar yonish tartibini eslab qoling va takrorlang.', storageKey: 'bestSequenceLevel', unit: 'daraja', Play: SequenceMemory },
+  { id: 'robot', name: "Robot yo'li", icon: LOGIC_ICONS.robot, room: '#7A35DB', ink: '#FFFFFF', size: 'wide', rule: "Robotga buyruqlar yozib, uni yulduzga olib boring. 10 ta bosqich bor.", unit: 'bosqich', Play: RobotGame },
+  { id: 'merge', name: '2048', icon: LOGIC_ICONS.merge, room: '#C9D8FA', ink: '#101B3F', rule: "Bir xil sonlarni qo'shib, 2048 ni yig'ing.", unit: 'ochko', Play: MergeGame },
+  { id: 'sudoku', name: 'Sudoku', icon: LOGIC_ICONS.sudoku, room: '#FF8F6B', ink: '#101B3F', size: 'tall', rule: '6 ga 6 maydonni takrorsiz sonlar bilan tez to\'ldiring.', unit: 'soniya', lower: true, Play: SudokuGame },
+  { id: 'lights', name: 'Chiroqlar', icon: LOGIC_ICONS.lights, room: '#0B7F55', ink: '#FFFFFF', rule: "Yulduzni bossangiz, u va yonidagilari yonadi yoki o'chadi. Hammasini yoqing.", unit: 'bosqich', Play: LampGame },
+  { id: 'series', name: 'Sonlar qatori', icon: LOGIC_ICONS.series, room: '#F4F7FB', ink: '#101B3F', size: 'wide', rule: 'Qatorning qoidasini toping va keyingi sonni tanlang.', unit: 'ball', Play: SeriesGame },
+  { id: 'typing', name: 'Tez yozish', icon: Keyboard, room: '#2F55C8', ink: '#FFFFFF', size: 'wide', rule: 'Berilgan matnni 30 soniyada tez va xatosiz yozing.', unit: "so'z/daqiqa", Play: TypingTest },
+  { id: 'math', name: 'Matematika', icon: Calculator, room: '#F4B942', ink: '#101B3F', rule: "10 ta misol, har biriga 15 soniya. To'g'ri javob 10 ball.", unit: 'ball', Play: MathQuiz },
+  { id: 'memory', name: 'Xotira', icon: LayoutGrid, room: '#1FB5B1', ink: '#0A1236', size: 'tall', rule: "Bir xil rasmli kartalarni juft qilib toping. Harakat qancha kam bo'lsa, shuncha yaxshi.", unit: 'harakat', lower: true, Play: MemoryGame },
+  { id: 'scramble', name: "So'z topish", icon: Shuffle, room: '#C73E1A', ink: '#FFFFFF', size: 'wide', rule: "Aralashib ketgan harflardan so'z yig'ing. Harflarni bosing yoki klaviaturada yozing.", unit: 'ball', Play: WordScramble },
+  { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered, room: '#22337F', ink: '#FFFFFF', rule: 'Ranglar yonish tartibini eslab qoling va takrorlang.', unit: 'daraja', Play: SequenceMemory },
 ];
 const SIZES = { wide: 'col-span-2', tall: 'row-span-2' };
 // Oq matnli xonalarda tugma xona rangida, och xonalarda to'q ko'k bo'ladi
-const colors = (g: Game) => ({ '--room': g.room, '--ink': g.ink, '--deep': g.ink === '#FFFFFF' ? g.room : '#101B4D', '--pattern': g.id === 'stroop' ? '#3158CC' : g.ink === '#FFFFFF' ? '#0A1236' : '#FFFFFF', '--on-deep': g.ink === '#FFFFFF' ? '#FFFFFF' : g.room }) as CSSProperties;
+const colors = (g: Game) => ({ '--room': g.room, '--ink': g.ink, '--deep': g.ink === '#FFFFFF' ? g.room : '#101B4D', '--pattern': g.id === 'series' ? '#3158CC' : g.ink === '#FFFFFF' ? '#0A1236' : '#FFFFFF', '--on-deep': g.ink === '#FFFFFF' ? '#FFFFFF' : g.room }) as CSSProperties;
 const HEADER = 64;
-
-export const readRecords = () => {
-  const records: Record<string, number> = {};
-  try {
-    GAMES.forEach((g) => { records[g.id] = Number(localStorage.getItem(g.storageKey)) || 0; });
-  } catch { /* brauzer xotirasi yopiq bo'lsa, rekordlarsiz ishlayveradi */ }
-  return records;
-};
 
 /** Namunalar navbat bilan jonlanadi, birdaniga ikkitasi. Qolganlari tinch turadi. */
 function useDemoTour() {
@@ -1211,7 +598,7 @@ function useDemoTour() {
   return (index: number) => turn >= 0 && ((turn * 3) % 10 === index || (turn * 3 + 5) % 10 === index);
 }
 
-function Lobby({ records, onOpen }: { records: Record<string, number>; onOpen: (id: string, from: Element) => void }) {
+function Lobby({ records, guest, onOpen }: { records: Record<string, number>; guest: boolean; onOpen: (id: string, from: Element) => void }) {
   const isLive = useDemoTour();
   const [hovered, setHovered] = useState('');
   const done = GAMES.filter((g) => records[g.id] > 0).length;
@@ -1222,7 +609,7 @@ function Lobby({ records, onOpen }: { records: Record<string, number>; onOpen: (
         <div>
           <h1 className="g-rise text-[clamp(2.9rem,8.2vw,8.5rem)] font-extrabold leading-[.95] tracking-[-0.05em]">Aqliy o'yinlar</h1>
           <p className="g-rise mt-4 max-w-xl lg:mt-7 text-lg leading-relaxed text-[#D5DFF7] lg:text-xl" style={{ animationDelay: '.1s' }}>
-            {done > 0 ? `${GAMES.length} ta o'yindan ${done} tasida rekordingiz bor.` : "Bittasini tanlang va birinchi rekordingizni qo'ying."} Rekordlar shu brauzerda saqlanadi.
+            {done > 0 ? `${GAMES.length} ta o'yindan ${done} tasida rekordingiz bor.` : "Bittasini tanlang va birinchi rekordingizni qo'ying."} {guest ? "Hisobga kirsangiz, rekordlaringiz o'zingizda saqlanadi." : 'Rekordlar hisobingizda saqlanadi.'}
           </p>
           {/* Har o'yinga bitta yulduz: rekord qo'yilganda o'sha o'yin rangiga bo'yaladi */}
           <div aria-hidden="true" className="mt-5 flex gap-2 lg:mt-6">
@@ -1267,11 +654,10 @@ interface Origin { t: number; r: number; b: number; l: number }
 
 function Room({ game, best, origin, save, onBack, onNext }: { game: Game; best: number; origin: Origin | null; save: Save; onBack: () => void; onNext: (id: string, from: Element) => void }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [loud, setLoud] = useState(soundOn);
+  const [loud, setLoud] = useState(isSoundOn);
   const toggleSound = () => {
-    soundOn = !loud;
-    setLoud(soundOn);
-    try { localStorage.setItem(SOUND_KEY, soundOn ? 'bor' : 'yoq'); } catch { /* shu safar amal qiladi */ }
+    setSoundOn(!loud);
+    setLoud(!loud);
     sound.right();
   };
   const next = GAMES[(GAMES.indexOf(game) + 1) % GAMES.length];
@@ -1322,7 +708,10 @@ export function Games() {
   // Tanlangan o'yin manzilda turadi (/games?oyin=math): orqaga tugmasi ishlaydi, havolani ulashsa bo'ladi
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const [records, setRecords] = useState(readRecords);
+  const { user, ready, saveRecord } = useAuth();
+  // Har hisobning rekordi o'ziniki. Kirmagan odamniki shu brauzerda alohida turadi.
+  const [guest, setGuest] = useState(readGuestRecords);
+  const records: Record<string, number> = user ? user.records : ready ? guest : {};
   const [origin, setOrigin] = useState<Origin | null>(null);
   const lobbyScroll = useRef(0);
   const lastGame = useRef('');
@@ -1355,21 +744,19 @@ export function Games() {
     if (!game) return false;
     const best = records[game.id];
     const isRecord = score > 0 && (!best || (game.lower ? score < best : score > best));
-    if (isRecord) {
-      setRecords((all) => ({ ...all, [game.id]: score }));
-      try { localStorage.setItem(game.storageKey, String(score)); } catch { /* saqlab bo'lmadi, shu sahifada ko'rinadi */ }
-    }
+    if (isRecord && user) void saveRecord(game.id, score);
+    else if (isRecord) setGuest(saveGuestRecord(game.id, score));
     return isRecord;
   };
 
   return (
     <div className="premium" style={{ background: '#101B4D' }}>
-      <style>{gameStyles}{demoStyles}</style>
+      <style>{gameStyles}{logicStyles}{demoStyles}</style>
       <Header />
       <main className="min-h-[calc(100svh-4rem)] overflow-clip bg-[#101B4D] text-white">
         {game
           ? <Room key={game.id} game={game} best={records[game.id] ?? 0} origin={origin} save={save} onBack={back} onNext={(id, from) => open(id, from, true)} />
-          : <Lobby records={records} onOpen={open} />}
+          : <Lobby records={records} guest={ready && !user} onOpen={open} />}
       </main>
     </div>
   );

@@ -1,6 +1,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { User as Account } from '@supabase/supabase-js';
+import { toast } from 'sonner';
 import { useLive } from '../lib/live';
+import { passwordProblem } from '../lib/password';
 import { CertificateRow, connected, Enrollment, supabase } from '../lib/supabase';
 
 export interface User {
@@ -13,9 +15,12 @@ export interface User {
   /** Tugatilgan darslar */
   completed: string[];
   certificates: CertificateRow[];
+  /** O'yin rekordlari: o'yin nomi va eng yaxshi natija */
+  records: Record<string, number>;
 }
 
 export type LoginResult = 'ok' | 'wrong' | 'unconfirmed' | 'failed';
+export type PasswordResult = 'ok' | 'wrong' | 'failed';
 export type RegisterResult = 'ok' | 'confirm' | 'taken' | 'failed';
 type Booking = { course: string; name: string; phone: string; method: string };
 
@@ -30,6 +35,12 @@ interface AuthContextType {
   logout: () => Promise<void>;
   sendReset: (email: string) => Promise<boolean>;
   setPassword: (password: string) => Promise<boolean>;
+  /** Avval hozirgi parol tekshiriladi: ochiq qolgan kompyuterda begona odam parolni almashtira olmasin */
+  changePassword: (current: string, next: string) => Promise<PasswordResult>;
+  /** Shu safar oson topiladigan parol bilan kirilgan */
+  weakPassword: boolean;
+  updateProfile: (name: string, phone: string) => Promise<boolean>;
+  saveRecord: (game: string, score: number) => Promise<void>;
   /** null: yozib bo'lmadi */
   book: (booking: Booking) => Promise<Enrollment | null>;
   setLessonDone: (lessonId: string, done: boolean) => Promise<boolean>;
@@ -42,15 +53,16 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 /** whole: false bo'lsa, internet uzilib, ma'lumotning bir qismi kelmagan */
 async function loadUser(account: Account): Promise<{ next: User; whole: boolean }> {
   const mine = { user_id: account.id };
-  const [profile, admin, enrollments, progress, certificates] = await Promise.all([
+  const [profile, admin, enrollments, progress, certificates, records] = await Promise.all([
     supabase.from('profiles').select('name, phone').eq('id', account.id).maybeSingle(),
     supabase.rpc('is_admin'),
     // Admin hammanikini ko'ra oladi, shuning uchun faqat o'ziniki so'raladi
     supabase.from('enrollments').select('*').match(mine).order('created_at'),
     supabase.from('lesson_progress').select('lesson_id').match(mine),
     supabase.from('certificates').select('serial, course_id, name, teacher, issued_at').match(mine),
+    supabase.from('game_records').select('game, score').match(mine),
   ]);
-  const whole = ![profile, admin, enrollments, progress, certificates].some((r) => r.error);
+  const whole = ![profile, admin, enrollments, progress, certificates, records].some((r) => r.error);
   return { whole, next: {
     id: account.id,
     email: account.email ?? '',
@@ -60,6 +72,7 @@ async function loadUser(account: Account): Promise<{ next: User; whole: boolean 
     enrollments: enrollments.data ?? [],
     completed: (progress.data ?? []).map((p) => p.lesson_id),
     certificates: certificates.data ?? [],
+    records: Object.fromEntries((records.data ?? []).map((r) => [r.game, r.score])),
   } };
 }
 
@@ -67,6 +80,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(!connected);
   const [recovering, setRecovering] = useState(false);
+  const [weakPassword, markWeak] = useState(() => { try { return sessionStorage.getItem('zaif-parol') === 'ha'; } catch { return false; } });
+  // Parolning o'zi emas, faqat "zaif" degan belgi saqlanadi
+  const setWeakPassword = useCallback((weak: boolean) => {
+    markWeak(weak);
+    try { if (weak) sessionStorage.setItem('zaif-parol', 'ha'); else sessionStorage.removeItem('zaif-parol'); } catch { /* shu sahifada ko'rinadi */ }
+  }, []);
   // Sekin kelgan eski javob yangi foydalanuvchining ustiga yozilmasligi uchun
   const accountId = useRef<string | null>(null);
 
@@ -116,11 +135,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextType>(() => {
     return {
-      user, ready, recovering, refresh,
+      user, ready, recovering, weakPassword, refresh,
       login: async (email, password) => {
         if (!connected) return 'failed';
         const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) return error.code === 'invalid_credentials' ? 'wrong' : error.code === 'email_not_confirmed' ? 'unconfirmed' : 'failed';
+        setWeakPassword(passwordProblem(password, email) !== null);
         await load(data.user);
         return 'ok';
       },
@@ -135,6 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout: async () => {
         accountId.current = null;
         setUser(null);
+        setWeakPassword(false);
         await supabase.auth.signOut({ scope: 'local' });
       },
       sendReset: async (email) => {
@@ -147,7 +168,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Eski parolning o'zi yozilsa ham maqsadga yetilgan
         if (error && error.code !== 'same_password') return false;
         setRecovering(false);
+        setWeakPassword(false);
+        // Parolni bilib olgan odam boshqa qurilmada kirgan bo'lsa, chiqarib yuboriladi
+        await supabase.auth.signOut({ scope: 'others' });
         return true;
+      },
+      changePassword: async (current, next) => {
+        if (!user) return 'failed';
+        const check = await supabase.auth.signInWithPassword({ email: user.email, password: current });
+        if (check.error) return check.error.code === 'invalid_credentials' ? 'wrong' : 'failed';
+        const { error } = await supabase.auth.updateUser({ password: next });
+        if (error && error.code !== 'same_password') return 'failed';
+        setWeakPassword(false);
+        await supabase.auth.signOut({ scope: 'others' });
+        return 'ok';
+      },
+      updateProfile: async (name, phone) => {
+        if (!user) return false;
+        const { error } = await supabase.from('profiles').update({ name, phone }).eq('id', user.id);
+        if (error) return false;
+        edits.current += 1;
+        setUser((u) => u && { ...u, name, phone });
+        return true;
+      },
+      saveRecord: async (game, score) => {
+        edits.current += 1;
+        setUser((u) => u && { ...u, records: { ...u.records, [game]: score } });
+        const { error } = await supabase.rpc('save_record', { p_game: game, p_score: score });
+        if (error) toast.error("Rekord saqlanmadi. Internetni tekshiring.");
       },
       book: async ({ course, name, phone, method }) => {
         const { data, error } = await supabase.rpc('book_course', { p_course: course, p_name: name, p_phone: phone, p_method: method });
@@ -176,7 +224,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return row;
       },
     };
-  }, [user, ready, recovering, load, refresh]);
+  }, [user, ready, recovering, weakPassword, setWeakPassword, load, refresh]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
@@ -190,5 +238,6 @@ export function useAuth() {
 /** Kirgandan keyin qaytiladigan sahifa: /login?next=/payment/react. Faqat shu saytning ichki manzili. */
 export const nextPath = (search: string, fallback: string) => {
   const next = new URLSearchParams(search).get('next');
-  return next && /^\/(?![/\\])/.test(next) ? next : fallback;
+  // Brauzer tab va yangi qatorni tashlab yuboradi: "/\t/begona.uz" begona saytga aylanib qolardi
+  return next && /^\/(?![/\\])[^\s\\\x00-\x1f]*$/.test(next) ? next : fallback;
 };

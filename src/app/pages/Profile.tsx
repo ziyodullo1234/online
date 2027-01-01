@@ -1,12 +1,15 @@
-import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router';
-import { Award, Check, Download, LogOut } from 'lucide-react';
+import { CSSProperties, FormEvent, InputHTMLAttributes, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+import { ArrowRight, Award, Check, Download, LogOut, ShieldAlert, Trophy } from 'lucide-react';
+import { toast } from 'sonner';
+import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
 import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
 import { DIRECTIONS, Logo } from './Courses';
-import { Game, GAMES, readRecords } from './Games';
+import { Game, GAMES } from './Games';
+import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { CENTER, Layer, makeLayers, paint, paintInk, starShape } from '../components/rosette';
 import '../styles/premium.css';
 
@@ -28,13 +31,16 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 const profileStyles = `
 .p-star { clip-path: ${STAR}; transition: transform .7s ${EASE}, background-color .3s ease; }
-.p-lesson:hover .p-star { transform: rotate(45deg) scale(1.12); }
-.p-lesson:hover .p-star.is-todo { background: #2443A8; color: #fff; }
-.p-course { transition: transform .6s ${EASE}, box-shadow .6s ${EASE}; }
-.p-course:hover { transform: translateY(-6px); box-shadow: 0 28px 50px -26px rgba(20, 35, 92, .5); }
-.p-course img { transition: transform 1.1s ${EASE}; }
-.p-course:hover img { transform: scale(1.06); }
-.p-bar { transform-origin: left; transition: transform 1.4s ${EASE} .2s; }
+.p-step .p-star { background: var(--off); }
+.p-step.is-done .p-star { background: var(--ink); }
+.p-step.is-next .p-star { background: #F4B942; }
+.p-step:hover .p-star { transform: rotate(45deg) scale(1.12); }
+.p-step:focus-visible, .p-go:focus-visible { outline: 3px solid currentColor !important; outline-offset: 4px; border-radius: 12px; }
+.p-back { position: absolute; transition: transform 1.2s ${EASE}; }
+.p-place:hover .p-back, .p-record:hover .p-back { transform: rotate(45deg) scale(1.08); }
+.p-meter { transform-origin: left; transition: transform 1.2s ${EASE}; }
+.p-input { width: 100%; height: 60px; border-radius: 16px; border: 2px solid #8C99B8; background: #fff; padding: 0 18px; font-size: 18px; font-weight: 600; color: #101B3F; }
+.p-input[aria-invalid=true] { border-color: #D6453D; }
 .p-arch { clip-path: url(#p-arch-shape); transition: transform .7s ${EASE}; }
 .p-cert:hover .p-arch { transform: translateY(-10px); }
 .p-cert .p-star { transition: transform 1s ${EASE}; }
@@ -50,8 +56,6 @@ const profileStyles = `
 
 .p-record { transition: transform .6s ${EASE}, background-color .3s ease; }
 .p-record:hover { transform: translateY(-6px); }
-.p-record .p-tile { clip-path: ${STAR}; transition: transform .8s ${EASE}; }
-.p-record:hover .p-tile { transform: rotate(90deg) scale(1.12); }
 .p-record:focus-visible, .p-place:focus-visible { outline: 3px solid #F4B942 !important; outline-offset: 4px; }
 .p-place { transition: transform .6s ${EASE}; }
 .p-place:hover { transform: translateY(-6px); }
@@ -76,7 +80,6 @@ const profileStyles = `
   .p-games.is-in .p-game { opacity: 1; animation: p-game .9s ${EASE} backwards; }
   .p-reveal { opacity: 0; transform: translateY(40px); transition: opacity .9s ${EASE}, transform .9s ${EASE}; }
   .p-reveal.is-in { opacity: 1; transform: none; }
-  .p-reveal.is-in .p-lesson { animation: p-lesson .8s ${EASE} backwards; }
 }
 @media (prefers-reduced-motion: reduce) {
   .p-star, .p-course, .p-course img, .p-bar, .p-arch, .p-leaf, .p-tile, .p-badge, .p-button, .p-record, .p-place, .p-layer, .p-layer path { transition: none !important; }
@@ -85,23 +88,23 @@ const profileStyles = `
 @keyframes p-fade { from { opacity: 0; transform: translateY(24px); } }
 @keyframes p-game { from { opacity: 0; transform: translateY(60px) scale(.92); } }
 @keyframes p-grow { from { opacity: 0; transform: scale(0) rotate(-140deg); } }
-@keyframes p-lesson { from { opacity: 0; transform: scale(.2) rotate(-120deg); } }
 `;
 
 /** Element ekranga kirganda bir marta true bo'ladi */
 function useInView<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+  // Element sahifadan keyinroq chiqishi mumkin (avval hisob yuklanadi), shuning uchun ref o'rniga holat
+  const [element, ref] = useState<T | null>(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!element) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       setInView(true);
       observer.disconnect();
     }, { threshold: 0.12 });
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [element]);
   return { ref, inView };
 }
 
@@ -211,7 +214,7 @@ function Rosette({ layers, records, initials }: { layers: Layer[]; records: Reco
   }, []);
 
   return (
-    <figure className="mx-auto w-full max-w-[430px] lg:max-w-[min(620px,72svh)]">
+    <figure className="mx-auto w-full max-w-[460px] lg:-mr-[5vw] lg:w-[min(52vw,82svh)] lg:max-w-none">
       <svg ref={ref} viewBox="0 0 400 400" role="img" aria-label={`Shaxsiy naqshingiz, 10 ta qatlamdan ${lit} tasi bo'yalgan`} className={`p-rosette block w-full overflow-visible ${active ? 'has-active' : ''}`} onPointerLeave={() => setActive(null)}>
         {layers.map((l, i) => {
           const on = records[l.game.id] > 0;
@@ -243,17 +246,130 @@ function Rosette({ layers, records, initials }: { layers: Layer[]; records: Reco
   );
 }
 
+/** Naqsh matnga teskari rangda: ustidagi yozuv xiralashmaydi */
+const patternColor = (ink: string, room: string) => (ink.toUpperCase() === '#FFFFFF' ? '#0A1236' : room.toUpperCase() === '#F4F7FB' ? '#3158CC' : '#FFFFFF');
+
+/* ---------- Hozirgi qadam: davom etadigan dars, arizaning holati yoki birinchi kurs ---------- */
+
+function NextStep({ room, ink, seed, title, text, children }: { room: string; ink: string; seed: string; title: string; text: string; children: ReactNode }) {
+  return (
+    <section aria-label="Hozirgi qadam" className="relative z-10 mx-auto -mt-16 max-w-[1360px] px-3 sm:px-10 lg:-mt-20 2xl:max-w-[1600px]">
+      <div className="p-fade relative overflow-hidden rounded-[2rem] px-6 py-9 sm:px-12 sm:py-12 lg:rounded-[2.5rem]" style={{ background: room, color: ink, '--ink': ink, '--off': `color-mix(in srgb, ${ink} 24%, ${room})` } as CSSProperties}>
+        <span aria-hidden="true" className="absolute -right-32 -top-40 h-[34rem] w-[34rem]" style={{ color: patternColor(ink, room) }}><CourseRosette name={seed} className="h-full w-full" depth={6} /></span>
+        <div className="relative">
+          <h2 className="max-w-3xl text-[clamp(1.9rem,4.4vw,3.75rem)] font-extrabold leading-[1.05] tracking-[-0.035em]">{title}</h2>
+          <p className="mt-3 max-w-xl text-lg font-medium leading-relaxed md:text-xl">{text}</p>
+          {children}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const STAGES = ['Ariza yuborildi', 'Tasdiqlanadi', 'Darslar ochiladi'];
+
+/* ---------- Ma'lumotlar va parol ---------- */
+
+function TextField({ id, label, error, ...input }: { id: string; label: string; error?: string | null } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-2 block text-lg font-semibold">{label}</label>
+      <input id={id} className="p-input" aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} {...input} />
+      {error && <p id={`${id}-error`} role="alert" className="mt-2 font-medium text-[#B02A22]">{error}</p>}
+    </div>
+  );
+}
+
+const saveButton = 'p-button h-14 rounded-full bg-[#2443A8] px-8 text-lg font-bold text-white hover:bg-[#14235C] disabled:opacity-50';
+
+function Details() {
+  const { user, updateProfile } = useAuth();
+  const [name, setName] = useState(user?.name ?? '');
+  const [phone, setPhone] = useState(user?.phone ?? '');
+  const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const nameError = name.trim().length < 2 ? 'Ismingizni yozing' : null;
+  const digits = phone.replace(/\D/g, '').length;
+  const phoneError = digits < 9 || digits > 15 ? "Telefon raqamini to'liq yozing" : null;
+  const same = name.trim() === user?.name && phone.trim() === user?.phone;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (nameError || phoneError || saving) return;
+    setSaving(true);
+    const ok = await updateProfile(name.trim(), phone.trim());
+    setSaving(false);
+    if (ok) toast.success("Ma'lumotlaringiz saqlandi");
+    else toast.error("Saqlanmadi. Internetni tekshirib, qayta urinib ko'ring");
+  };
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate className="space-y-5">
+      <h3 className="text-2xl font-extrabold tracking-tight">Ism va telefon</h3>
+      <TextField id="profile-name" label="Ism va familiya" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} error={tried ? nameError : null} />
+      <TextField id="profile-phone" label="Telefon" type="tel" autoComplete="tel" maxLength={40} value={phone} onChange={(e) => setPhone(e.target.value)} error={tried ? phoneError : null} />
+      <p className="text-[#56617F]">Yangi sertifikatlarga shu ism yoziladi.</p>
+      <button type="submit" disabled={saving || same} className={saveButton}>{saving ? 'Saqlanmoqda...' : 'Saqlash'}</button>
+    </form>
+  );
+}
+
+function PasswordForm() {
+  const { user, changePassword, weakPassword } = useAuth();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [error, setError] = useState<{ field: 'current' | 'next'; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    const problem = passwordProblem(next, user?.email);
+    if (!current) return setError({ field: 'current', text: 'Hozirgi parolingizni yozing' });
+    if (problem) return setError({ field: 'next', text: problem });
+    if (next === current) return setError({ field: 'next', text: 'Yangi parol eskisidan boshqa bo\'lsin' });
+    setError(null);
+    setSaving(true);
+    const result = await changePassword(current, next);
+    setSaving(false);
+    if (result === 'wrong') setError({ field: 'current', text: "Hozirgi parol noto'g'ri" });
+    else if (result === 'failed') toast.error("Parol almashmadi. Birozdan keyin qayta urinib ko'ring");
+    else {
+      setCurrent('');
+      setNext('');
+      toast.success('Parol almashdi. Boshqa qurilmalardagi hisobingiz yopildi');
+    }
+  };
+  return (
+    <form id="parol" onSubmit={(e) => void submit(e)} noValidate className="scroll-mt-24 space-y-5">
+      <h3 className="text-2xl font-extrabold tracking-tight">Parol</h3>
+      {weakPassword && (
+        <p className="flex gap-3 rounded-2xl bg-[#FDE9BF] px-5 py-4 font-semibold leading-snug"><ShieldAlert aria-hidden="true" className="h-6 w-6 shrink-0" /> Hozirgi parolingizni topish oson. Shu yerda almashtiring.</p>
+      )}
+      <input type="text" hidden readOnly autoComplete="username" value={user?.email ?? ''} />
+      <TextField id="current-password" label="Hozirgi parol" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={error?.field === 'current' ? error.text : null} />
+      <TextField id="next-password" label="Yangi parol" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} error={error?.field === 'next' ? error.text : null} />
+      <p className="text-[#56617F]">Kamida {MIN_PASSWORD} ta belgi, harf ham bo'lsin.</p>
+      <button type="submit" disabled={saving || !current || !next} className={saveButton}>{saving ? 'Almashtirilmoqda...' : 'Parolni almashtirish'}</button>
+    </form>
+  );
+}
+
 export function Profile() {
-  const { user, ready, logout } = useAuth();
+  const { user, ready, logout, weakPassword } = useAuth();
   const { lessons, isOpen } = useCatalog();
-  const [records] = useState(readRecords);
   const gamesView = useInView<HTMLElement>();
   const gateView = useInView<HTMLDivElement>();
   const name = user?.name?.trim() || "O'quvchi";
+  const { hash } = useLocation();
+  const loaded = Boolean(user);
+  // Parolni almashtirishga chaqirgan havola shu joyga olib keladi
+  useEffect(() => { if (loaded && hash === '#parol') document.getElementById('parol')?.scrollIntoView(); }, [loaded, hash]);
   const layers = useMemo(() => makeLayers(name), [name]);
 
   if (!ready) return <Waiting />;
   if (!user) return <Navigate to="/login" replace />;
+  const { records } = user;
 
   const places = user.enrollments.flatMap((e) => {
     const d = DIRECTIONS.find((x) => x.id === e.course_id);
@@ -261,12 +377,14 @@ export function Profile() {
     const list = lessons(d.id);
     const done = list.filter((l) => user.completed.includes(l.id)).length;
     const open = e.status === 'active' && isOpen(d.id);
-    return [{ ...d, enrollment: e, done, total: list.length, open }];
+    return [{ ...d, enrollment: e, list, done, total: list.length, open }];
   })
     // Ochiq kurslar oldinda turadi
     .sort((a, b) => Number(b.open) - Number(a.open));
   const opened = places.filter((c) => c.open);
   const current = opened.find((c) => c.done < c.total);
+  const nextLesson = current?.list.find((l) => !user.completed.includes(l.id));
+  const waiting = places.find((c) => c.enrollment.status === 'pending') ?? places.find((c) => c.enrollment.status === 'active' && !c.total);
   const certificates = user.certificates.flatMap((c) => {
     const d = DIRECTIONS.find((x) => x.id === c.course_id);
     return d ? [{ ...d, serial: c.serial }] : [];
@@ -275,7 +393,7 @@ export function Profile() {
   // Uzun ism satr o'rtasidan bo'linmasligi uchun harf o'lchami eng uzun so'zga moslanadi
   const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
   const played = GAMES.filter((g) => records[g.id] > 0).length;
-  const mainButton = 'p-button flex h-16 items-center rounded-full bg-[#F4B942] px-8 text-lg font-bold text-[#101B3F] hover:bg-white';
+  const shelf = [...GAMES].sort((a, b) => Number(records[b.id] > 0) - Number(records[a.id] > 0));
   const phone = user.phone;
 
   return (
@@ -290,7 +408,7 @@ export function Profile() {
       </svg>
 
       <section className="relative overflow-hidden bg-[#101B4D] text-white">
-        <div className="mx-auto grid max-w-[1360px] items-center gap-x-12 gap-y-8 px-5 pb-14 pt-10 sm:px-10 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1.15fr_1fr] lg:py-10 2xl:max-w-[1600px]">
+        <div className="mx-auto grid max-w-[1360px] items-center gap-x-12 gap-y-8 px-5 pb-28 pt-10 sm:px-10 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1fr_auto] lg:pb-32 lg:pt-10 2xl:max-w-[1600px]">
           <div className="min-w-0" style={{ containerType: 'inline-size' }}>
             <h1 className="font-extrabold leading-[1] tracking-[-0.045em] [overflow-wrap:anywhere]" style={{ fontSize: `clamp(1.5rem, min(8vw + 1rem, 100cqw / ${(longest * 0.62).toFixed(2)}), 8.5rem)` }}>
               {name.split(/\s+/).map((word, i) => (
@@ -301,19 +419,10 @@ export function Profile() {
               <p className="mt-4 text-lg text-[#C9D5F2] [overflow-wrap:anywhere]">
                 {user.email}{phone && <span className="block">{phone}</span>}
               </p>
-              <p className="mt-6 max-w-lg text-xl leading-relaxed text-[#D5DFF7]">
-                {opened.length
-                  ? `${opened.length} ta kurs siz uchun ochiq. ${opened.reduce((n, c) => n + c.total, 0)} ta darsdan ${opened.reduce((n, c) => n + c.done, 0)} tasini tugatdingiz.`
-                  : places.length
-                    ? `${places.length} ta kursga yozilgansiz. Tasdiqlanishi bilan darslar shu yerda o'zi chiqadi.`
-                    : played === GAMES.length
-                      ? "Naqshingiz to'liq bo'yalgan. Endi kurs tanlab, o'qishni boshlang."
-                      : "Kurs tanlang yoki o'yin o'ynab, naqshingizni bo'yang."}
-              </p>
+              {weakPassword && (
+                <a href="#parol" className="mt-6 flex max-w-lg gap-3 rounded-2xl bg-[#F4B942] px-5 py-4 text-lg font-bold leading-snug text-[#101B3F]"><ShieldAlert aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0" /> Parolingizni topish oson. Uni hoziroq almashtiring</a>
+              )}
               <div className="mt-8 flex flex-wrap gap-3">
-                {current
-                  ? <Link to={`/course/${current.id}`} className={mainButton}>Davom ettirish</Link>
-                  : <Link to="/games" className={mainButton}>{played ? "O'yinlarni ochish" : "Naqshni bo'yash"}</Link>}
                 <button type="button" onClick={() => downloadRosette(layers, records, name, initials)} className="p-button flex h-16 items-center gap-2.5 rounded-full bg-[#23388F] px-7 text-lg font-bold hover:bg-white hover:text-[#101B3F]">
                   <Download aria-hidden="true" className="h-5 w-5" /> Naqshni saqlash
                 </button>
@@ -328,57 +437,96 @@ export function Profile() {
       </section>
 
       <main className="bg-[#E9EFFA]">
-        <section aria-labelledby="my-courses" className="mx-auto max-w-[1360px] px-5 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
-          <h2 id="my-courses" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">Kurslarim</h2>
-          {places.length > 0 && (
-            <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
+        {current && nextLesson ? (
+          <NextStep room={current.room} ink={current.ink} seed={current.name} title={nextLesson.title} text={`${current.name} kursida keyingi darsingiz. ${current.total} ta darsdan ${current.done} tasi tugadi.`}>
+            <ol className="mt-8 flex flex-wrap gap-2 sm:gap-3">
+              {current.list.slice(0, 24).map((l, i) => {
+                const done = user.completed.includes(l.id);
+                return (
+                  <li key={l.id}>
+                    <Link to={`/course/${current.id}?dars=${l.id}`} title={l.title} aria-label={`${i + 1}-dars, ${l.title}${done ? ', tugagan' : ''}`} className={`p-step relative flex h-12 w-12 items-center justify-center text-lg font-extrabold sm:h-16 sm:w-16 ${done ? 'is-done' : l.id === nextLesson.id ? 'is-next' : ''}`}>
+                      <span aria-hidden="true" className="p-star absolute inset-0" />
+                      <span className="relative" style={{ color: done ? current.room : l.id === nextLesson.id ? '#101B3F' : undefined }}>{done ? <Check aria-hidden="true" className="h-5 w-5" strokeWidth={3.5} /> : i + 1}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+            <Link to={`/course/${current.id}?dars=${nextLesson.id}`} className="p-button mt-9 inline-flex h-16 items-center gap-3 rounded-full px-9 text-lg font-bold" style={{ background: current.ink, color: current.room }}>Davom ettirish <ArrowRight aria-hidden="true" className="h-5 w-5" /></Link>
+          </NextStep>
+        ) : waiting ? (
+          <NextStep room={waiting.room} ink={waiting.ink} seed={waiting.name} title={`${waiting.name}: ${waiting.enrollment.status === 'pending' ? "arizangiz ko'rib chiqilmoqda" : 'joyingiz band'}`} text={waiting.enrollment.status === 'pending' ? "Tasdiqlanishi bilan darslar shu yerda o'zi chiqadi, sahifani yangilash shart emas." : "Darslar qo'shilishi bilan shu yerda chiqadi."}>
+            <ol className="mt-8 flex flex-col gap-4 sm:flex-row sm:gap-10">
+              {STAGES.map((stage, i) => {
+                const passed = i <= (waiting.enrollment.status === 'pending' ? 0 : 1);
+                return (
+                  <li key={stage} className={`p-step flex items-center gap-4 text-lg font-bold ${passed ? 'is-done' : ''}`}>
+                    <span className="relative flex h-12 w-12 items-center justify-center"><span aria-hidden="true" className="p-star absolute inset-0" /><span className="relative" style={{ color: passed ? waiting.room : undefined }}>{passed ? <Check aria-hidden="true" className="h-5 w-5" strokeWidth={3.5} /> : i + 1}</span></span>
+                    {stage}{passed && <span className="sr-only">, bajarildi</span>}
+                  </li>
+                );
+              })}
+            </ol>
+          </NextStep>
+        ) : opened.length ? (
+          <NextStep room="#F4B942" ink="#101B3F" seed={name} title="Ochiq darslarning hammasini tugatdingiz" text="Sertifikatni tekshiring yoki yangi kurs tanlang.">
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link to={`/certificate/${opened[0].id}`} className="p-button inline-flex h-16 items-center rounded-full bg-[#101B4D] px-9 text-lg font-bold text-white">Sertifikatni ochish</Link>
+              <Link to="/courses" className="p-button inline-flex h-16 items-center rounded-full bg-white px-9 text-lg font-bold">Kurs tanlash</Link>
+            </div>
+          </NextStep>
+        ) : (
+          <NextStep room="#F4B942" ink="#101B3F" seed={name} title="Birinchi kursingizni tanlang" text="Joyingizni oldindan band qilsangiz, ariza va darslaringiz shu yerda turadi.">
+            <Link to="/courses" className="p-button mt-8 inline-flex h-16 items-center gap-3 rounded-full bg-[#101B4D] px-9 text-lg font-bold text-white">Kurs tanlash <ArrowRight aria-hidden="true" className="h-5 w-5" /></Link>
+          </NextStep>
+        )}
+
+        {places.length > 0 && (
+          <section aria-labelledby="my-courses" className="mx-auto max-w-[1360px] px-4 pt-20 sm:px-10 lg:pt-28 2xl:max-w-[1600px]">
+            <h2 id="my-courses" className="px-1 text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">Kurslarim</h2>
+            <ul className="mt-10 grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
               {places.map((d) => (
-                <li key={d.id}>
-                  <Link to={d.open ? `/course/${d.id}` : `/payment/${d.id}`} className="p-place relative flex h-full min-h-[210px] flex-col justify-between overflow-hidden rounded-3xl p-6 sm:min-h-[270px] sm:p-8" style={{ background: d.room, color: d.ink }}>
-                    <span aria-hidden="true" className="absolute right-5 top-5 flex h-28 w-28 items-center justify-center sm:right-6 sm:top-6 sm:h-36 sm:w-36" style={{ color: d.room }}>
-                      <span className="p-badge absolute inset-0" style={{ background: d.ink }} />
-                      <Logo direction={d} className="relative h-11 w-11 sm:h-14 sm:w-14" />
-                    </span>
-                    <span className="text-lg font-bold">{d.open ? 'Ochiq' : isOpen(d.id) ? 'Kurs ochilgan' : 'Tez orada'}</span>
-                    <span>
-                      <span className="block text-4xl font-extrabold leading-none tracking-[-0.03em] sm:text-5xl">{d.name}</span>
-                      <span className="mt-3 flex items-center gap-2 text-lg font-bold"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> {d.open ? `${d.total} ta darsdan ${d.done} tasi tugadi` : d.enrollment.status === 'active' ? 'Joyingiz band' : d.enrollment.status === 'rejected' ? 'Tasdiqlanmadi' : 'Tasdiqlanishi kutilmoqda'}</span>
+                <li key={d.id} className={places.length === 1 ? 'sm:col-span-2 lg:col-span-3' : ''}>
+                  <Link to={d.open ? `/course/${d.id}` : `/payment/${d.id}`} className="p-place relative flex h-full min-h-[250px] flex-col justify-between overflow-hidden rounded-[1.75rem] p-6 sm:min-h-[300px] sm:p-8" style={{ background: d.room, color: d.ink }}>
+                    <span aria-hidden="true" className="p-back -right-16 -top-20 h-[21rem] w-[21rem]" style={{ color: patternColor(d.ink, d.room) }}><CourseRosette name={d.name} className="h-full w-full" depth={6} /></span>
+                    <span aria-hidden="true" className="absolute right-[3.25rem] top-7 flex h-24 w-24 items-center justify-center"><span className="p-badge absolute inset-0" style={{ background: d.room }} /><Logo direction={d} className="relative h-11 w-11" /></span>
+                    <span className="relative text-lg font-bold">{d.open ? 'Ochiq' : d.enrollment.status === 'active' ? 'Joyingiz band' : d.enrollment.status === 'rejected' ? 'Tasdiqlanmadi' : 'Tasdiqlanishi kutilmoqda'}</span>
+                    <span className="relative">
+                      <span className="block text-4xl font-extrabold leading-none tracking-[-0.04em] sm:text-5xl">{d.name}</span>
+                      {d.open
+                        ? <>
+                          <span className="mt-4 block text-lg font-semibold">{d.total} ta darsdan {d.done} tasi tugadi</span>
+                          <span aria-hidden="true" className="mt-3 block h-3 max-w-md overflow-hidden rounded-full" style={{ background: `color-mix(in srgb, ${d.ink} 24%, ${d.room})` }}><span className="p-meter block h-full rounded-full" style={{ background: d.ink, transform: `scaleX(${d.total ? d.done / d.total : 0})` }} /></span>
+                        </>
+                        : <span className="mt-3 block text-lg font-semibold">{d.enrollment.status === 'rejected' ? 'Arizani qayta yuborish' : `Ariza raqami: ${d.enrollment.order_no}`}</span>}
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          )}
-          {!places.length && (
-            <div className="mt-5">
-              <p className="max-w-xl text-lg leading-relaxed text-[#56617F] md:text-xl">Hali kurs tanlamadingiz. Joyingizni oldindan band qilsangiz, kurs shu yerda turadi.</p>
-              <Link to="/courses" className="p-button mt-7 inline-flex h-16 items-center rounded-full bg-[#2443A8] px-9 text-lg font-bold text-white hover:bg-[#14235C]">Kurs tanlash</Link>
-            </div>
-          )}
-        </section>
+          </section>
+        )}
 
-        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games overflow-clip bg-[#101B4D] text-white ${gamesView.inView ? 'is-in' : ''}`}>
+        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games mt-20 overflow-clip bg-[#101B4D] text-white lg:mt-28 ${gamesView.inView ? 'is-in' : ''}`}>
           <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
             <h2 id="my-records" className="px-1 text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">O'yin rekordlarim</h2>
             <p className="mt-4 max-w-xl px-1 text-lg leading-relaxed text-[#D5DFF7] md:text-xl">
-              {played === GAMES.length ? "Naqshingiz to'liq bo'yaldi. Endi rekordlaringizni yangilang." : "Har bir rekord naqshingizning bitta qatlamini bo'yaydi."}
+              {played === GAMES.length ? "Naqshingiz to'liq bo'yaldi. Endi rekordlaringizni yangilang." : played ? `${GAMES.length} ta o'yindan ${played} tasida rekordingiz bor. Har biri naqshingizning bitta qatlamini bo'yaydi.` : "Hali rekordingiz yo'q. Har bir rekord naqshingizning bitta qatlamini bo'yaydi."}
             </p>
             <ul className="mt-10 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:mt-12 lg:grid-cols-5">
-              {GAMES.map((g, i) => {
-                const value = records[g.id];
+              {shelf.map((g, i) => {
+                const value = records[g.id] ?? 0;
                 return (
                   <li key={g.id} className="p-game md:max-lg:last:col-start-2" style={{ animationDelay: `${i * 0.06}s` }}>
-                    <Link to={`/games?oyin=${g.id}`} className={`p-record flex h-[168px] flex-col justify-between rounded-[1.75rem] p-4 sm:h-[230px] sm:p-6 ${value ? '' : 'bg-[#1A2A6B] hover:bg-[#23388F]'}`} style={value ? { background: g.room, color: g.ink } : undefined}>
-                      <span className="flex items-start justify-between gap-2">
+                    <Link to={`/games?oyin=${g.id}`} className="p-record relative flex h-[178px] flex-col justify-between overflow-hidden rounded-[1.75rem] p-4 sm:h-[240px] sm:p-6" style={value ? { background: g.id === 'sequence' ? '#2F47A6' : g.room, color: g.ink } : { background: '#1A2A6B', color: '#D5DFF7' }}>
+                      <span aria-hidden="true" className="p-back -bottom-20 -right-20 h-60 w-60 sm:h-72 sm:w-72" style={{ color: value ? patternColor(g.ink, g.room) : '#8FB0FF' }}><CourseRosette name={g.name} className="h-full w-full" depth={6} /></span>
+                      <span className="relative flex items-start justify-between gap-2">
                         <span className="text-lg font-extrabold leading-tight tracking-tight sm:text-xl">{g.name}</span>
-                        <span aria-hidden="true" className="relative flex h-11 w-11 shrink-0 items-center max-[359px]:hidden justify-center sm:h-14 sm:w-14" style={{ color: value ? g.room : '#C9D5F2' }}>
-                          <span className="p-tile absolute inset-0" style={{ background: value ? g.ink : '#2F47A6' }} />
-                          <g.icon className="relative h-[42%] w-[42%]" strokeWidth={2} />
-                        </span>
+                        <g.icon aria-hidden="true" className="h-7 w-7 shrink-0 max-[359px]:hidden sm:h-8 sm:w-8" strokeWidth={2} />
                       </span>
                       {value > 0
-                        ? <span><span className="block text-5xl font-extrabold leading-none tracking-[-0.04em] sm:text-7xl"><CountUp value={value} run={gamesView.inView} delay={i * 60 + 200} /></span><span className="mt-1 block font-semibold sm:text-lg">{g.unit}</span></span>
-                        : <span className="text-lg font-semibold text-[#D5DFF7]">Hali rekord yo'q</span>}
+                        ? <span className="relative"><span className={`flex items-center gap-2 font-extrabold leading-none tracking-[-0.04em] ${value > 9999 ? 'text-3xl sm:text-5xl' : 'text-5xl sm:text-6xl'}`}><CountUp value={value} run={gamesView.inView} delay={i * 60 + 200} /></span><span className="mt-1.5 flex items-center gap-1.5 font-semibold sm:text-lg"><Trophy aria-hidden="true" className="h-4 w-4" />{g.unit}</span></span>
+                        : <span className="relative text-lg font-semibold">O'ynab ko'rish</span>}
                     </Link>
                   </li>
                 );
@@ -427,6 +575,16 @@ export function Profile() {
               </div>
             </div>
           )}
+        </section>
+
+        <section aria-labelledby="my-details" className="bg-white">
+          <div className="mx-auto max-w-[1360px] px-5 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
+            <h2 id="my-details" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">Ma'lumotlarim</h2>
+            <div className="mt-10 grid gap-14 lg:grid-cols-2 lg:gap-24">
+              <Details key={user.id} />
+              <PasswordForm />
+            </div>
+          </div>
         </section>
       </main>
     </div>

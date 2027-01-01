@@ -95,7 +95,7 @@ const PRIVACY: Section[] = [
     id: 'saqlash',
     title: 'Qayerda saqlanadi',
     text: [
-      "Hisobingiz, kursga arizalaringiz va o'qish natijalaringiz Supabase xizmatidagi bazamizda saqlanadi, shuning uchun istalgan qurilmadan kira olasiz. Parolingiz u yerda shifrlangan holda turadi, uni biz ham ko'ra olmaymiz. O'yin rekordlari esa faqat siz foydalanayotgan brauzerda saqlanadi.",
+      "Hisobingiz, kursga arizalaringiz va o'qish natijalaringiz Supabase xizmatidagi bazamizda saqlanadi, shuning uchun istalgan qurilmadan kira olasiz. Parolingiz u yerda shifrlangan holda turadi, uni biz ham ko'ra olmaymiz. O'yin rekordlaringiz ham hisobingizda turadi. Hisobsiz o'ynasangiz, ular faqat siz foydalanayotgan brauzerda saqlanadi.",
       "Umumiy kompyuterda ishlatgan bo'lsangiz, oxirida hisobdan chiqing. Boshqa saytlarda ishlatadigan parolingizni bu yerda takrorlamang.",
     ],
   },
@@ -116,7 +116,7 @@ const PRIVACY: Section[] = [
     id: 'ochirish',
     title: "Ma'lumotni o'chirish",
     text: [
-      "Brauzer sozlamalaridan shu saytning ma'lumotlarini tozalasangiz, o'yin rekordlaringiz o'chadi va hisobingizga qayta kirishingiz kerak bo'ladi.",
+      "Brauzer sozlamalaridan shu saytning ma'lumotlarini tozalasangiz, hisobsiz qo'yilgan o'yin rekordlaringiz o'chadi va hisobingizga qayta kirishingiz kerak bo'ladi.",
       "Hisobingiz va undagi hamma ma'lumotni butunlay o'chirish uchun o'quv markaziga murojaat qiling.",
     ],
   },
