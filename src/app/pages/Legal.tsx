@@ -44,7 +44,7 @@ const TERMS: Section[] = [
     text: [
       "Kurs narxi uning sahifasida yozilgan. Bepul kurslar uchun to'lov olinmaydi.",
       "Pullik kurs sizga to'g'ri kelmasa, to'lagan kuningizdan boshlab 7 kun ichida pulni qaytarishni so'rashingiz mumkin.",
-      "Hozir saytdagi to'lov sinov rejimida ishlaydi: hisobingizdan pul yechilmaydi va karta ma'lumotlari so'ralmaydi.",
+      "Joyingizni band qilgach, kurs pulini saytda ko'rsatilgan kartaga o'tkazasiz. Sayt sizning kartangiz ma'lumotlarini so'ramaydi va hisobingizdan o'zi pul yechmaydi.",
     ],
   },
   {

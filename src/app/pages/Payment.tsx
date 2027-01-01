@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { Check, CreditCard, Phone, Smartphone } from 'lucide-react';
 import { Header } from '../components/Header';
 import { MessagePage } from '../components/MessagePage';
+import { PayCard, usePayCard } from '../components/PayCard';
 import { formatPrice } from '../components/courseMeta';
 import { Waiting } from '../components/Waiting';
 import { CourseRosette } from '../components/CourseRosette';
@@ -245,6 +246,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
   const [editing, setEditing] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
+  const card = usePayCard(Boolean(user?.enrollments.some((e) => e.course_id === courseId && e.status === 'pending')));
   const direction = DIRECTIONS.find((d) => d.id === courseId);
   const glazes = useMemo(() => (direction ? courseGlazes(direction.room, direction.ink) : []), [direction]);
   if (!direction) {
@@ -265,6 +267,8 @@ function PaymentForm({ courseId }: { courseId: string }) {
   const chosen = METHODS.find((m) => m.id === method)!;
   const canPay = Boolean(price) && chosen.ready;
   const payable = Boolean(booking?.price) && METHODS.some((m) => m.id === booking?.method && m.ready);
+  // Click yoki Payme ulanmagan bo'lsa, pul kartaga o'tkaziladi
+  const transfer = Boolean(booking?.status === 'pending' && price && card && !payable);
   const errors = {
     name: name.trim().length < 2 ? 'Ismingizni kiriting' : '',
     phone: isPhone(phone) ? '' : "Raqamni to'liq kiriting, masalan +998 90 123 45 67",
@@ -347,11 +351,12 @@ function PaymentForm({ courseId }: { courseId: string }) {
               <section className="y-swap w-full max-w-[540px]" aria-live="polite">
                 <h1 ref={titleRef} tabIndex={-1} className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em] outline-none">{status!.title}</h1>
                 <p className="mt-5 text-xl leading-relaxed text-[#56617F] [overflow-wrap:anywhere]">{status!.text}</p>
-                {booking.status === 'pending' && booking.price !== 0 && (
+                {transfer && <PayCard card={card!} amount={price!} order={booking.order_no} />}
+                {booking.status === 'pending' && booking.price !== 0 && !transfer && card !== undefined && (
                   <p className="mt-6 rounded-2xl bg-[#FCE5B2] px-6 py-5 text-lg">
                     {payable
                       ? <><strong>To'lov hali tasdiqlanmagan.</strong> Pul yechilgan bo'lsa, qayta to'lamang, bizga qo'ng'iroq qiling.</>
-                      : <><strong>To'lov hali qilinmagan{booking.price ? `: ${formatPrice(booking.price)}` : ''}.</strong> To'lash uchun qo'ng'iroq qiling, qanday to'lashni aytamiz.</>}
+                      : <><strong>To'lov hali qilinmagan{price ? `: ${formatPrice(price)}` : ''}.</strong> To'lash uchun qo'ng'iroq qiling, {price ? "qanday to'lashni" : "narxini va qanday to'lashni"} aytamiz.</>}
                   </p>
                 )}
                 {booking.status !== 'rejected' && (
@@ -361,7 +366,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
                 )}
                 <div className="mt-8 grid gap-3">
                   {booking.status === 'active' && open && <Link to={`/course/${courseId}`} className="y-go flex h-16 items-center justify-center rounded-full px-5 text-lg font-bold">Darslarni ko'rish</Link>}
-                  <a href={`tel:${TEL}`} className={`flex min-h-16 flex-wrap items-center justify-center gap-x-3 rounded-full px-5 py-2 text-lg font-bold ${booking.status === 'pending' && booking.price !== 0 ? 'y-go' : 'bg-[#E3EAF6] transition-colors duration-300 hover:bg-[#CBD6EA]'}`}><Phone aria-hidden="true" className="h-5 w-5" />{booking.status === 'pending' && booking.price !== 0 ? "To'lov uchun qo'ng'iroq" : "Qo'ng'iroq qilish"} <span className="whitespace-nowrap font-semibold">{PHONE}</span></a>
+                  <a href={`tel:${TEL}`} className={`flex min-h-16 flex-wrap items-center justify-center gap-x-3 rounded-full px-5 py-2 text-lg font-bold ${booking.status === 'pending' && booking.price !== 0 ? 'y-go' : 'bg-[#E3EAF6] transition-colors duration-300 hover:bg-[#CBD6EA]'}`}><Phone aria-hidden="true" className="h-5 w-5" />{booking.status === 'pending' && booking.price !== 0 ? (transfer ? "To'ladim, qo'ng'iroq qilish" : "To'lov uchun qo'ng'iroq") : "Qo'ng'iroq qilish"} <span className="whitespace-nowrap font-semibold">{PHONE}</span></a>
                 </div>
                 <div className="mt-7 flex flex-wrap justify-center gap-x-8 gap-y-2 text-lg font-semibold text-[#2443A8]">
                   {booking.status !== 'active' && <button type="button" onClick={() => { setEditing(true); setSubmitted(false); }} className="min-h-11 text-lg font-semibold underline underline-offset-4">{booking.status === 'rejected' ? 'Qayta yuborish' : "Ma'lumotni o'zgartirish"}</button>}
