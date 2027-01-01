@@ -2,6 +2,7 @@ import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Pause, Phone, Play } from 'lucide-react';
 import { Header } from '../components/Header';
+import { useCatalog } from '../context/CatalogContext';
 import '../styles/premium.css';
 
 export const PHONE = '+998 95 057 10 17';
@@ -22,7 +23,7 @@ const LOGOS = {
 };
 
 export interface Direction {
-  /** To'lov sahifasining manzili: /payment/react */
+  /** Sahifalar manzili: /course/react, /payment/react. Bazadagi courses.id bilan bir xil. */
   id: string;
   name: string;
   about: string;
@@ -35,12 +36,10 @@ export interface Direction {
   room: string;
   ink: string;
   front: string;
-  /** Narxi so'mda, masalan 450000. Yozilmasa, saytda "Narx tez orada e'lon qilinadi" deb chiqadi. */
-  price?: number;
 }
 
-// Yangi kurs qo'shish uchun shu ro'yxatga bitta qator qo'shing.
-// Narx qo'yish uchun qator oxiriga yozing: price: 450000
+// Kursning ko'rinishi shu yerda, narxi va darslari esa admin panelda (/admin).
+// Yangi kurs qo'shish uchun shu ro'yxatga bitta qator qo'shing va bazadagi courses jadvaliga ham shu id ni yozing.
 export const DIRECTIONS: Direction[] = [
   { id: 'react', name: 'React', about: 'Zamonaviy saytlar', detail: "Tugma, forma va ro'yxatlarni alohida bo'laklar qilib yig'ib, tez ishlaydigan sayt quriladi.", logo: 'react', room: '#61DAFB', ink: '#0B1B3A', front: '#61DAFB' },
   { id: 'django', name: 'Django', about: 'Python bilan backend', detail: "Python'da yozilgan tayyor asos: foydalanuvchilar, ma'lumotlar bazasi va admin panel bitta joyda.", logo: 'django', room: '#0C4B33', ink: '#FFFFFF', front: '#5FD6A2' },
@@ -185,14 +184,16 @@ function Arch({ direction, className }: { direction: Direction; className: strin
 
 function Door({ direction, order, open, light, onHold, onRelease }: { direction: Direction; order: number; open: boolean; light: boolean; onHold: () => void; onRelease: () => void }) {
   const { id, name, about, room, ink } = direction;
+  const { link, isOpen } = useCatalog();
+  const ready = isOpen(id);
   return (
     <Link
-      to={`/payment/${id}`}
+      to={link(id)}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') onHold(); }}
       onPointerLeave={(e) => { if (e.pointerType === 'mouse') onRelease(); }}
       onFocus={onHold}
       onBlur={onRelease}
-      aria-label={`${name}: ${about}. Tez orada. Ertaroq yozilish`}
+      aria-label={`${name}: ${about}. ${ready ? "Darslarni ko'rish" : 'Tez orada. Ertaroq yozilish'}`}
       className={`s-door relative block w-full rounded-2xl text-center ${open ? 'is-open z-10' : ''} ${light ? 'is-light' : ''}`}
       style={{ '--room': room, '--ink': ink, animationDelay: `${0.35 + order * 0.06}s` } as CSSProperties}
     >
@@ -202,12 +203,12 @@ function Door({ direction, order, open, light, onHold, onRelease }: { direction:
         <span className="block text-xl font-extrabold leading-tight tracking-tight sm:text-2xl">{name}</span>
         <span className={`mt-1 block text-[15px] leading-snug ${light ? 'text-[#56617F]' : 'text-[#C9D5F2]'}`}>{about}</span>
         <span className={`mt-1.5 inline-flex items-center gap-1.5 text-[15px] font-semibold ${light ? 'text-[#101B3F]' : 'text-[#F4B942]'}`}>
-          Tez orada
-          <span className="flex gap-[3px] pt-1">
+          {ready ? 'Ochiq' : 'Tez orada'}
+          {!ready && <span className="flex gap-[3px] pt-1">
             {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
-          </span>
+          </span>}
         </span>
-        <span className="s-join mt-3 flex h-12 items-center justify-center rounded-full bg-[#F4B942] whitespace-nowrap px-1 text-[clamp(14px,4.2vw,16px)] font-bold text-[#101B3F]">Ertaroq yozilish</span>
+        <span className="s-join mt-3 flex h-12 items-center justify-center rounded-full bg-[#F4B942] whitespace-nowrap px-1 text-[clamp(14px,4.2vw,16px)] font-bold text-[#101B3F]">{ready ? "Darslarni ko'rish" : 'Ertaroq yozilish'}</span>
       </span>
     </Link>
   );
@@ -311,6 +312,7 @@ const SHUT_MS = 560;
 const STAY_MS = 5200;
 
 function Showcase() {
+  const { link, isOpen } = useCatalog();
   const count = DIRECTIONS.length;
   const stageRef = useRef<HTMLElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
@@ -404,7 +406,7 @@ function Showcase() {
       }}
     >
       <div className="relative mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr_auto] px-5 pt-7 sm:px-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:pt-10 2xl:max-w-[1600px]">
-        <h1 className="relative z-10 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:col-span-2 lg:text-4xl">Tez orada yangi kurslar qo'shiladi</h1>
+        <h1 className="relative z-10 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl lg:col-span-2 lg:text-4xl">{DIRECTIONS.some((d) => isOpen(d.id)) ? "Kurslar ochildi, yangilari qo'shilmoqda" : "Tez orada yangi kurslar qo'shiladi"}</h1>
 
         <div aria-hidden="true" className="relative min-h-[190px] [perspective:1100px] lg:order-last">
           <div className="c-emblem absolute left-1/2 top-1/2 h-0 w-0">
@@ -421,12 +423,12 @@ function Showcase() {
           <h2 className="c-in c-name whitespace-nowrap font-extrabold leading-none tracking-[-0.05em]" style={{ '--fit': Math.min(1, 9.4 / course.name.length) } as CSSProperties}>{course.name}</h2>
           <p className="c-in mt-3 min-h-[5.1em] max-w-[34rem] text-lg font-medium leading-relaxed sm:min-h-[3.4em] lg:mt-6 lg:text-2xl lg:leading-normal" style={order(1)}>{course.detail}</p>
           <div className="c-in mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 lg:mt-9" style={order(2)}>
-            <Link to={`/payment/${course.id}`} aria-label={`${course.name} kursiga ertaroq yozilish`} className="c-go flex h-14 items-center whitespace-nowrap rounded-full px-7 text-lg font-bold lg:h-16 lg:px-10 lg:text-xl">Ertaroq yozilish</Link>
+            <Link to={link(course.id)} aria-label={`${course.name}: ${isOpen(course.id) ? "darslarni ko'rish" : 'ertaroq yozilish'}`} className="c-go flex h-14 items-center whitespace-nowrap rounded-full px-7 text-lg font-bold lg:h-16 lg:px-10 lg:text-xl">{isOpen(course.id) ? "Darslarni ko'rish" : 'Ertaroq yozilish'}</Link>
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-lg font-bold">
-              Tez orada
-              <span aria-hidden="true" className="flex gap-[3px] pt-1.5">
+              {isOpen(course.id) ? 'Ochiq' : 'Tez orada'}
+              {!isOpen(course.id) && <span aria-hidden="true" className="flex gap-[3px] pt-1.5">
                 {[0, 1, 2].map((n) => <span key={n} className="s-dot h-1 w-1 rounded-full bg-current" style={{ animationDelay: `${n * 0.18}s` }} />)}
-              </span>
+              </span>}
             </span>
           </div>
         </div>
@@ -463,6 +465,7 @@ function Showcase() {
 }
 
 export function Courses() {
+  const { link, isOpen } = useCatalog();
   return (
     <div className="premium">
       <style>{soonStyles}{showStyles}</style>
@@ -476,7 +479,7 @@ export function Courses() {
             <ul className="mt-8 grid gap-x-6 lg:mt-12 lg:grid-cols-2">
               {DIRECTIONS.map((d) => (
                 <li key={d.id}>
-                  <Link to={`/payment/${d.id}`} aria-label={`${d.name}: ${d.about}. Ertaroq yozilish`} className="c-row relative flex items-center gap-4 rounded-[1.25rem] px-3 py-3 sm:gap-6 sm:px-4 sm:py-4" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
+                  <Link to={link(d.id)} aria-label={`${d.name}: ${d.about}. ${isOpen(d.id) ? "Darslarni ko'rish" : 'Ertaroq yozilish'}`} className="c-row relative flex items-center gap-4 rounded-[1.25rem] px-3 py-3 sm:gap-6 sm:px-4 sm:py-4" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
                     <span aria-hidden="true" className="relative flex h-16 w-16 shrink-0 items-center justify-center sm:h-20 sm:w-20" style={{ color: d.ink }}>
                       <span className="s-star absolute inset-0" style={{ background: d.room }} />
                       <Logo direction={d} className="relative h-7 w-7 sm:h-9 sm:w-9" />
@@ -485,7 +488,7 @@ export function Courses() {
                       <span className="block text-xl font-extrabold leading-tight tracking-tight sm:text-3xl">{d.name}</span>
                       <small className="mt-0.5 block text-[15px] leading-snug sm:text-lg">{d.about}</small>
                     </span>
-                    <em className="flex h-11 shrink-0 items-center rounded-full bg-[#F4B942] px-4 text-[15px] font-bold not-italic text-[#101B3F] sm:h-12 sm:px-6 sm:text-base">Yozilish</em>
+                    <em className="flex h-11 shrink-0 items-center rounded-full bg-[#F4B942] px-4 text-[15px] font-bold not-italic text-[#101B3F] sm:h-12 sm:px-6 sm:text-base">{isOpen(d.id) ? 'Darslar' : 'Yozilish'}</em>
                   </Link>
                 </li>
               ))}

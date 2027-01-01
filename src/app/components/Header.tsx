@@ -46,6 +46,7 @@ export function Header() {
     { to: '/courses', label: 'Kurslar', active: pathname.startsWith('/course') },
     { to: '/games', label: "O'yinlar", active: pathname.startsWith('/games') },
     ...(user ? [{ to: '/profile', label: 'Profil', active: pathname.startsWith('/profile') }] : []),
+    ...(user?.isAdmin ? [{ to: '/admin', label: 'Admin', active: pathname.startsWith('/admin') }] : []),
   ];
   const target = hovered ?? links.find((l) => l.active)?.to ?? null;
   const initials = (user?.name ?? '').trim().split(/\s+/).map((n: string) => n[0] ?? '').slice(0, 2).join('').toUpperCase();

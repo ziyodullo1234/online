@@ -1,164 +1,177 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { User as Account } from '@supabase/supabase-js';
+import { CertificateRow, connected, Enrollment, supabase } from '../lib/supabase';
 
-interface UserProgress {
-  courseId: string;
-  completedLessons: string[];
-  testScores: { [lessonId: string]: number };
-  certificateIssued: boolean;
-}
-
-interface User {
+export interface User {
   id: string;
   name: string;
   phone: string;
   email: string;
-  enrolledCourses: string[];
-  progress: { [courseId: string]: UserProgress };
+  isAdmin: boolean;
+  enrollments: Enrollment[];
+  /** Tugatilgan darslar */
+  completed: string[];
+  certificates: CertificateRow[];
 }
 
-/** Ro'yxatdagi yozuv: foydalanuvchi va uning paroli */
-type StoredUser = User & { password: string };
+export type LoginResult = 'ok' | 'wrong' | 'unconfirmed' | 'failed';
+export type RegisterResult = 'ok' | 'confirm' | 'taken' | 'failed';
+type Booking = { course: string; name: string; phone: string; method: string };
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string) => boolean;
-  register: (name: string, email: string, phone: string, password: string) => boolean;
-  logout: () => void;
-  enrollCourse: (courseId: string) => void;
-  updateProgress: (courseId: string, lessonId: string, testScore?: number) => void;
-  issueCertificate: (courseId: string) => void;
-  checkEmailExists: (email: string) => boolean;
-  resetPassword: (email: string, newPassword: string) => boolean;
+  /** false: kim kirganini hali bilmaymiz. Shu paytda login sahifasiga otib yubormang. */
+  ready: boolean;
+  /** Emaildagi "parolni tiklash" havolasi orqali kirilgan */
+  recovering: boolean;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  register: (name: string, email: string, phone: string, password: string) => Promise<RegisterResult>;
+  logout: () => Promise<void>;
+  sendReset: (email: string) => Promise<boolean>;
+  setPassword: (password: string) => Promise<boolean>;
+  /** null: yozib bo'lmadi */
+  book: (booking: Booking) => Promise<Enrollment | null>;
+  setLessonDone: (lessonId: string, done: boolean) => Promise<boolean>;
+  claimCertificate: (courseId: string) => Promise<CertificateRow | null>;
+  refresh: () => Promise<void>;
 }
-
-const SESSION_KEY = 'lms_user';
-const USERS_KEY = 'lms_users';
-
-const read = <T,>(key: string, fallback: T): T => {
-  try {
-    return (JSON.parse(localStorage.getItem(key) ?? 'null') as T | null) ?? fallback;
-  } catch {
-    return fallback; // yozuv buzilgan bo'lsa ham sayt ochiladi
-  }
-};
-const readUsers = () => read<StoredUser[]>(USERS_KEY, []);
-const writeUsers = (users: StoredUser[]) => localStorage.setItem(USERS_KEY, JSON.stringify(users));
-
-const emptyProgress = (courseId: string): UserProgress => ({
-  courseId,
-  completedLessons: [],
-  testScores: {},
-  certificateIssued: false,
-});
-
-/** Sessiyani ham, ro'yxatdagi yozuvni ham birga yangilaydi. Parol o'zgarmaydi. */
-const persist = (user: User) => {
-  localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-  writeUsers(readUsers().map((u) => (u.id === user.id ? { ...u, ...user } : u)));
-};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  // Darhol o'qiladi: sahifa yangilanganda foydalanuvchi login sahifasiga otilib ketmaydi
-  const [user, setUser] = useState<User | null>(() => read<User | null>(SESSION_KEY, null));
-  // Ketma-ket chaqirilgan o'zgarishlar bir-birini o'chirib yubormasligi uchun eng so'nggi holat
-  const current = useRef(user);
-
-  const save = (next: User) => {
-    current.current = next;
-    setUser(next);
-    persist(next);
+async function loadUser(account: Account): Promise<User> {
+  const mine = { user_id: account.id };
+  const [profile, admin, enrollments, progress, certificates] = await Promise.all([
+    supabase.from('profiles').select('name, phone').eq('id', account.id).maybeSingle(),
+    supabase.rpc('is_admin'),
+    // Admin hammanikini ko'ra oladi, shuning uchun faqat o'ziniki so'raladi
+    supabase.from('enrollments').select('*').match(mine).order('created_at'),
+    supabase.from('lesson_progress').select('lesson_id').match(mine),
+    supabase.from('certificates').select('serial, course_id, name, teacher, issued_at').match(mine),
+  ]);
+  return {
+    id: account.id,
+    email: account.email ?? '',
+    name: profile.data?.name || String(account.user_metadata.name ?? ''),
+    phone: profile.data?.phone || String(account.user_metadata.phone ?? ''),
+    isAdmin: admin.data === true,
+    enrollments: enrollments.data ?? [],
+    completed: (progress.data ?? []).map((p) => p.lesson_id),
+    certificates: certificates.data ?? [],
   };
+}
 
-  // Oldin faqat sessiyada qolib ketgan natijalarni ro'yxatga ham ko'chiradi
-  useEffect(() => {
-    if (current.current) persist(current.current);
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(!connected);
+  const [recovering, setRecovering] = useState(false);
+  // Sekin kelgan eski javob yangi foydalanuvchining ustiga yozilmasligi uchun
+  const accountId = useRef<string | null>(null);
+
+  const load = useCallback(async (account: Account) => {
+    accountId.current = account.id;
+    const next = await loadUser(account);
+    if (accountId.current === account.id) {
+      setUser(next);
+      setReady(true);
+    }
   }, []);
 
-  const startSession = ({ password: _, ...account }: StoredUser) => save(account);
-
-  const login = (email: string, password: string): boolean => {
-    const found = readUsers().find((u) => u.email === email && u.password === password);
-    if (!found) return false;
-    startSession(found);
-    return true;
-  };
-
-  const register = (name: string, email: string, phone: string, password: string): boolean => {
-    const users = readUsers();
-    if (users.some((u) => u.email === email)) return false;
-
-    const account: StoredUser = { id: Date.now().toString(), name, email, phone, password, enrolledCourses: [], progress: {} };
-    writeUsers([...users, account]);
-    startSession(account);
-    return true;
-  };
-
-  const logout = () => {
-    current.current = null;
-    setUser(null);
-    localStorage.removeItem(SESSION_KEY);
-  };
-
-  const enrollCourse = (courseId: string) => {
-    const now = current.current;
-    if (!now) return;
-    save({
-      ...now,
-      enrolledCourses: now.enrolledCourses.includes(courseId) ? now.enrolledCourses : [...now.enrolledCourses, courseId],
-      // Kursga qayta yozilsa, oldingi natijalar saqlanib qoladi
-      progress: { ...now.progress, [courseId]: now.progress[courseId] ?? emptyProgress(courseId) },
+  useEffect(() => {
+    // Oldingi versiya hisob va parollarni brauzerda ochiq saqlardi. Endi ular kerak emas.
+    try {
+      for (const key of ['lms_users', 'lms_user', 'lms_bookings']) localStorage.removeItem(key);
+    } catch { /* saqlash yopiq bo'lsa ham sayt ishlaydi */ }
+    if (!connected) return;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (!session) {
+        accountId.current = null;
+        setUser(null);
+        setReady(true);
+      } else if (accountId.current !== session.user.id) {
+        // Supabase bu funksiya ichida boshqa so'rovni kutishga ruxsat bermaydi, shuning uchun keyinga suriladi
+        window.setTimeout(() => void load(session.user), 0);
+      }
     });
-  };
+    return () => data.subscription.unsubscribe();
+  }, [load]);
 
-  const updateProgress = (courseId: string, lessonId: string, testScore?: number) => {
-    const now = current.current;
-    if (!now) return;
-    const old = now.progress[courseId] ?? emptyProgress(courseId);
-    save({
-      ...now,
-      progress: {
-        ...now.progress,
-        [courseId]: {
-          ...old,
-          completedLessons: old.completedLessons.includes(lessonId) ? old.completedLessons : [...old.completedLessons, lessonId],
-          testScores: testScore !== undefined ? { ...old.testScores, [lessonId]: testScore } : old.testScores,
-        },
+  const value = useMemo<AuthContextType>(() => {
+    const refresh = async () => {
+      const { data } = await supabase.auth.getSession();
+      if (data.session) await load(data.session.user);
+    };
+    return {
+      user, ready, recovering, refresh,
+      login: async (email, password) => {
+        if (!connected) return 'failed';
+        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) return error.code === 'invalid_credentials' ? 'wrong' : error.code === 'email_not_confirmed' ? 'unconfirmed' : 'failed';
+        await load(data.user);
+        return 'ok';
       },
-    });
-  };
+      register: async (name, email, phone, password) => {
+        if (!connected) return 'failed';
+        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { name, phone }, emailRedirectTo: window.location.origin } });
+        if (error) return error.code === 'user_already_exists' || error.code === 'email_exists' ? 'taken' : 'failed';
+        if (!data.user || !data.session) return 'confirm';
+        await load(data.user);
+        return 'ok';
+      },
+      logout: async () => {
+        accountId.current = null;
+        setUser(null);
+        await supabase.auth.signOut({ scope: 'local' });
+      },
+      sendReset: async (email) => {
+        if (!connected) return false;
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/forgot-password` });
+        return !error;
+      },
+      setPassword: async (password) => {
+        const { error } = await supabase.auth.updateUser({ password });
+        // Eski parolning o'zi yozilsa ham maqsadga yetilgan
+        if (error && error.code !== 'same_password') return false;
+        setRecovering(false);
+        return true;
+      },
+      book: async ({ course, name, phone, method }) => {
+        const { data, error } = await supabase.rpc('book_course', { p_course: course, p_name: name, p_phone: phone, p_method: method });
+        if (error || !data) return null;
+        const row = data as Enrollment;
+        setUser((u) => u && { ...u, enrollments: [...u.enrollments.filter((e) => e.id !== row.id), row] });
+        return row;
+      },
+      setLessonDone: async (lessonId, done) => {
+        if (!user) return false;
+        const { error } = done
+          ? await supabase.from('lesson_progress').insert({ lesson_id: lessonId })
+          : await supabase.from('lesson_progress').delete().match({ lesson_id: lessonId, user_id: user.id });
+        if (error && error.code !== '23505') return false; // 23505: allaqachon belgilangan
+        setUser((u) => u && { ...u, completed: done ? [...new Set([...u.completed, lessonId])] : u.completed.filter((id) => id !== lessonId) });
+        return true;
+      },
+      claimCertificate: async (courseId) => {
+        const { data, error } = await supabase.rpc('claim_certificate', { p_course: courseId });
+        if (error || !data) return null;
+        const row = data as CertificateRow;
+        setUser((u) => u && { ...u, certificates: [...u.certificates.filter((c) => c.course_id !== courseId), row] });
+        return row;
+      },
+    };
+  }, [user, ready, recovering, load]);
 
-  const issueCertificate = (courseId: string) => {
-    const now = current.current;
-    if (!now) return;
-    save({
-      ...now,
-      progress: { ...now.progress, [courseId]: { ...(now.progress[courseId] ?? emptyProgress(courseId)), certificateIssued: true } },
-    });
-  };
-
-  // Parolni tiklash uchun: email ro'yxatda bor-yo'qligini tekshiradi
-  const checkEmailExists = (email: string): boolean => readUsers().some((u) => u.email === email);
-
-  // Email topilsa, o'sha foydalanuvchining parolini yangilaydi
-  const resetPassword = (email: string, newPassword: string): boolean => {
-    if (!checkEmailExists(email)) return false;
-    writeUsers(readUsers().map((u) => (u.email === email ? { ...u, password: newPassword } : u)));
-    return true;
-  };
-
-  return (
-    <AuthContext.Provider value={{ user, login, register, logout, enrollCourse, updateProgress, issueCertificate, checkEmailExists, resetPassword }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 }
+
+/** Kirgandan keyin qaytiladigan sahifa: /login?next=/payment/react. Faqat shu saytning ichki manzili. */
+export const nextPath = (search: string, fallback: string) => {
+  const next = new URLSearchParams(search).get('next');
+  return next && /^\/(?![/\\])/.test(next) ? next : fallback;
+};

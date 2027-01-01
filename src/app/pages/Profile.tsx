@@ -2,9 +2,9 @@ import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { Award, Check, Download, LogOut } from 'lucide-react';
 import { Header } from '../components/Header';
-import { CourseImage } from '../components/CourseImage';
-import { Course, courses, getCategory, getLevelName } from '../components/courseMeta';
+import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
+import { useCatalog } from '../context/CatalogContext';
 import { DIRECTIONS, Logo } from './Courses';
 import { Game, GAMES, readRecords } from './Games';
 import { CENTER, Layer, makeLayers, paint, paintInk, starShape } from '../components/rosette';
@@ -87,24 +87,6 @@ const profileStyles = `
 @keyframes p-grow { from { opacity: 0; transform: scale(0) rotate(-140deg); } }
 @keyframes p-lesson { from { opacity: 0; transform: scale(.2) rotate(-120deg); } }
 `;
-
-interface Lesson { id: string; titleUz?: string; title?: string; test?: unknown }
-interface Progress { completedLessons?: string[]; certificateIssued?: boolean }
-interface ProfileUser {
-  name?: string;
-  email?: string;
-  progress?: Record<string, Progress | undefined>;
-  enrolledCourses?: string[];
-}
-
-/** Yozilish sahifasida band qilingan joylar */
-const readPlaces = () => {
-  let bookings: Record<string, { sent?: boolean } | undefined> = {};
-  try {
-    bookings = JSON.parse(localStorage.getItem('lms_bookings') ?? '{}') ?? {};
-  } catch { /* yozuv buzilgan bo'lsa, ro'yxat bo'sh ko'rinadi */ }
-  return DIRECTIONS.filter((d) => bookings[d.id]).map((d) => ({ ...d, sent: Boolean(bookings[d.id]?.sent) }));
-};
 
 /** Element ekranga kirganda bir marta true bo'ladi */
 function useInView<T extends HTMLElement>() {
@@ -261,103 +243,40 @@ function Rosette({ layers, records, initials }: { layers: Layer[]; records: Reco
   );
 }
 
-interface Enrolled { course: Course; lessons: Lesson[]; completed: string[]; percent: number; finished: boolean }
-
-function CourseRow({ course, lessons, completed, percent, finished }: Enrolled) {
-  const { ref, inView } = useInView<HTMLElement>();
-  const next = lessons.find((l) => !completed.includes(l.id) && l.test);
-  const button = 'flex h-14 items-center justify-center rounded-full px-7 text-lg font-bold transition-colors duration-300';
-
-  return (
-    <article ref={ref} className={`p-reveal ${inView ? 'is-in' : ''}`}>
-      <div className="p-course grid overflow-hidden rounded-3xl bg-white md:grid-cols-[300px_1fr] lg:grid-cols-[380px_1fr]">
-        <Link to={`/course/${course.id}`} tabIndex={-1} aria-hidden="true" className="block h-52 overflow-hidden md:h-full md:min-h-[300px]">
-          <CourseImage course={course} className="h-full w-full" />
-        </Link>
-        <div className="flex min-w-0 flex-col p-6 sm:p-9">
-          <p className="text-[#56617F]">{getCategory(course.category)?.name ?? course.category}, {getLevelName(course.level).toLowerCase()}</p>
-          <div className="mt-1 flex items-start justify-between gap-6">
-            <h3 className="min-w-0 text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
-              <Link to={`/course/${course.id}`} className="transition-colors duration-300 hover:text-[#2443A8]">{course.titleUz}</Link>
-            </h3>
-            {lessons.length > 0 && <span className="text-2xl font-extrabold tabular-nums text-[#2443A8] sm:text-3xl">{percent}%</span>}
-          </div>
-          {lessons.length > 0 && <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#E3EAF6]" role="progressbar" aria-label={`${course.titleUz} jarayoni`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
-            <div className={`p-bar h-full rounded-full ${finished ? 'bg-[#17A3A0]' : 'bg-[#F4B942]'}`} style={{ transform: `scaleX(${inView ? percent / 100 : 0})` }} />
-          </div>}
-
-          {lessons.length > 0 && (
-            <ul className="mt-6 flex flex-wrap gap-2" aria-label="Darslar">
-              {lessons.map((lesson, i) => {
-                const done = completed.includes(lesson.id);
-                const title = `${i + 1}-dars: ${lesson.titleUz ?? lesson.title ?? ''}${done ? ', tugatilgan' : ''}`;
-                const star = (
-                  <span className={`p-star flex h-12 w-12 items-center justify-center font-bold ${done ? 'bg-[#17A3A0] text-[#0A1236]' : 'is-todo bg-[#DCE5F5] text-[#101B3F]'}`}>
-                    {done ? <Check className="h-5 w-5" strokeWidth={3} /> : i + 1}
-                  </span>
-                );
-                return (
-                  <li key={lesson.id} className="p-lesson" style={{ animationDelay: `${0.25 + Math.min(i, 14) * 0.05}s` }}>
-                    {lesson.test
-                      ? <Link to={`/test/${course.id}/${lesson.id}`} title={title} aria-label={`${title}, testni ochish`} className="block rounded-lg">{star}</Link>
-                      : <span title={title}><span className="sr-only">{title}</span><span aria-hidden="true">{star}</span></span>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <div className="mt-auto flex flex-col gap-3 pt-7 sm:flex-row">
-            {finished
-              ? <Link to={`/certificate/${course.id}`} className={`${button} bg-[#F4B942] text-[#101B3F] hover:bg-[#14235C] hover:text-white`}>Sertifikatni olish</Link>
-              : next && <Link to={`/test/${course.id}/${next.id}`} className={`${button} bg-[#2443A8] text-white hover:bg-[#14235C]`}>{lessons.indexOf(next) + 1}-dars testi</Link>}
-            <Link to={`/course/${course.id}`} className={`${button} bg-[#E3EAF6] hover:bg-[#CBD6EA]`}>Kursni ochish</Link>
-          </div>
-        </div>
-      </div>
-    </article>
-  );
-}
-
 export function Profile() {
-  const auth = useAuth();
-  const user = auth.user as unknown as ProfileUser | null;
+  const { user, ready, logout } = useAuth();
+  const { lessons, isOpen } = useCatalog();
   const [records] = useState(readRecords);
-  const [places] = useState(readPlaces);
   const gamesView = useInView<HTMLElement>();
   const gateView = useInView<HTMLDivElement>();
   const name = user?.name?.trim() || "O'quvchi";
   const layers = useMemo(() => makeLayers(name), [name]);
 
+  if (!ready) return <Waiting />;
   if (!user) return <Navigate to="/login" replace />;
 
-  const progress = user.progress ?? {};
-  const enrolled: Enrolled[] = courses
-    .filter((c) => progress[c.id] || user.enrolledCourses?.includes(c.id))
-    .map((course) => {
-      const lessons = (course as Course & { lessons?: Lesson[] }).lessons ?? [];
-      const completed = lessons.map((l) => l.id).filter((id) => progress[course.id]?.completedLessons?.includes(id));
-      return {
-        course,
-        lessons,
-        completed,
-        percent: lessons.length ? Math.round((completed.length / lessons.length) * 100) : 0,
-        finished: lessons.length > 0 && completed.length === lessons.length,
-      };
-    })
-    // Davom etayotgan kurslar oldinda turadi
-    .sort((a, b) => Number(a.finished) - Number(b.finished) || b.percent - a.percent);
-
-  const total = enrolled.reduce((sum, e) => sum + e.lessons.length, 0);
-  const done = enrolled.reduce((sum, e) => sum + e.completed.length, 0);
-  const finished = enrolled.filter((e) => e.finished);
+  const places = user.enrollments.flatMap((e) => {
+    const d = DIRECTIONS.find((x) => x.id === e.course_id);
+    if (!d) return [];
+    const list = lessons(d.id);
+    const done = list.filter((l) => user.completed.includes(l.id)).length;
+    const open = e.status === 'active' && isOpen(d.id);
+    return [{ ...d, enrollment: e, done, total: list.length, open }];
+  })
+    // Ochiq kurslar oldinda turadi
+    .sort((a, b) => Number(b.open) - Number(a.open));
+  const opened = places.filter((c) => c.open);
+  const current = opened.find((c) => c.done < c.total);
+  const certificates = user.certificates.flatMap((c) => {
+    const d = DIRECTIONS.find((x) => x.id === c.course_id);
+    return d ? [{ ...d, serial: c.serial }] : [];
+  });
   const initials = name.split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase();
   // Uzun ism satr o'rtasidan bo'linmasligi uchun harf o'lchami eng uzun so'zga moslanadi
   const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
-  const current = enrolled.find((e) => !e.finished);
   const played = GAMES.filter((g) => records[g.id] > 0).length;
   const mainButton = 'p-button flex h-16 items-center rounded-full bg-[#F4B942] px-8 text-lg font-bold text-[#101B3F] hover:bg-white';
-  const phone = (user as { phone?: string }).phone;
+  const phone = user.phone;
 
   return (
     <div className="premium min-h-screen">
@@ -383,25 +302,23 @@ export function Profile() {
                 {user.email}{phone && <span className="block">{phone}</span>}
               </p>
               <p className="mt-6 max-w-lg text-xl leading-relaxed text-[#D5DFF7]">
-                {total > 0 && done === total
-                  ? `Barcha ${total} ta darsni tugatdingiz.`
-                  : enrolled.length
-                    ? `${enrolled.length} ta kursda o'qiyapsiz.${total > 0 ? ` ${total} ta darsdan ${done} tasini tugatdingiz.` : ''}`
-                    : places.length
-                      ? `${places.length} ta kursga ertaroq yozilgansiz. Ochilishini kuting.`
-                      : played === GAMES.length
-                        ? "Kurslar tez orada ochiladi. Naqshingiz esa allaqachon to'liq bo'yalgan."
-                        : "Kurslar tez orada ochiladi. Ungacha o'yin o'ynab, naqshingizni bo'yang."}
+                {opened.length
+                  ? `${opened.length} ta kurs siz uchun ochiq. ${opened.reduce((n, c) => n + c.total, 0)} ta darsdan ${opened.reduce((n, c) => n + c.done, 0)} tasini tugatdingiz.`
+                  : places.length
+                    ? `${places.length} ta kursga yozilgansiz. Tasdiqlanib, kurs ochilgach, darslar shu yerda chiqadi.`
+                    : played === GAMES.length
+                      ? "Naqshingiz to'liq bo'yalgan. Endi kurs tanlab, o'qishni boshlang."
+                      : "Kurs tanlang yoki o'yin o'ynab, naqshingizni bo'yang."}
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 {current
-                  ? <Link to={`/course/${current.course.id}`} className={mainButton}>Davom ettirish</Link>
+                  ? <Link to={`/course/${current.id}`} className={mainButton}>Davom ettirish</Link>
                   : <Link to="/games" className={mainButton}>{played ? "O'yinlarni ochish" : "Naqshni bo'yash"}</Link>}
                 <button type="button" onClick={() => downloadRosette(layers, records, name, initials)} className="p-button flex h-16 items-center gap-2.5 rounded-full bg-[#23388F] px-7 text-lg font-bold hover:bg-white hover:text-[#101B3F]">
                   <Download aria-hidden="true" className="h-5 w-5" /> Naqshni saqlash
                 </button>
               </div>
-              <button type="button" onClick={() => auth.logout()} className="mt-4 flex h-12 items-center gap-2.5 text-lg font-semibold text-[#C9D5F2] underline-offset-4 hover:text-white hover:underline">
+              <button type="button" onClick={() => void logout()} className="mt-4 flex h-12 items-center gap-2.5 text-lg font-semibold text-[#C9D5F2] underline-offset-4 hover:text-white hover:underline">
                 <LogOut aria-hidden="true" className="h-5 w-5" /> Hisobdan chiqish
               </button>
             </div>
@@ -417,27 +334,22 @@ export function Profile() {
             <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
               {places.map((d) => (
                 <li key={d.id}>
-                  <Link to={`/payment/${d.id}`} className="p-place relative flex h-full min-h-[210px] flex-col justify-between overflow-hidden rounded-3xl p-6 sm:min-h-[270px] sm:p-8" style={{ background: d.room, color: d.ink }}>
+                  <Link to={d.open ? `/course/${d.id}` : `/payment/${d.id}`} className="p-place relative flex h-full min-h-[210px] flex-col justify-between overflow-hidden rounded-3xl p-6 sm:min-h-[270px] sm:p-8" style={{ background: d.room, color: d.ink }}>
                     <span aria-hidden="true" className="absolute right-5 top-5 flex h-28 w-28 items-center justify-center sm:right-6 sm:top-6 sm:h-36 sm:w-36" style={{ color: d.room }}>
                       <span className="p-badge absolute inset-0" style={{ background: d.ink }} />
                       <Logo direction={d} className="relative h-11 w-11 sm:h-14 sm:w-14" />
                     </span>
-                    <span className="text-lg font-bold">Tez orada</span>
+                    <span className="text-lg font-bold">{d.open ? 'Ochiq' : isOpen(d.id) ? 'Kurs ochilgan' : 'Tez orada'}</span>
                     <span>
                       <span className="block text-4xl font-extrabold leading-none tracking-[-0.03em] sm:text-5xl">{d.name}</span>
-                      <span className="mt-3 flex items-center gap-2 text-lg font-bold"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> {d.sent ? "So'rov yuborilgan" : 'Tasdiqlash kerak'}</span>
+                      <span className="mt-3 flex items-center gap-2 text-lg font-bold"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} /> {d.open ? `${d.total} ta darsdan ${d.done} tasi tugadi` : d.enrollment.status === 'active' ? 'Joyingiz band' : d.enrollment.status === 'rejected' ? 'Tasdiqlanmadi' : 'Tasdiqlanishi kutilmoqda'}</span>
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
-          {enrolled.length > 0 && (
-            <div className="mt-10 grid gap-6 lg:gap-8">
-              {enrolled.map((item) => <CourseRow key={item.course.id} {...item} />)}
-            </div>
-          )}
-          {!places.length && !enrolled.length && (
+          {!places.length && (
             <div className="mt-5">
               <p className="max-w-xl text-lg leading-relaxed text-[#56617F] md:text-xl">Hali kurs tanlamadingiz. Joyingizni oldindan band qilsangiz, kurs shu yerda turadi.</p>
               <Link to="/courses" className="p-button mt-7 inline-flex h-16 items-center rounded-full bg-[#2443A8] px-9 text-lg font-bold text-white hover:bg-[#14235C]">Kurs tanlash</Link>
@@ -476,18 +388,18 @@ export function Profile() {
         </section>
 
         <section aria-labelledby="my-certificates" className="overflow-clip">
-          {finished.length > 0 ? (
+          {certificates.length > 0 ? (
             <div className="mx-auto max-w-[1360px] px-5 py-20 sm:px-10 lg:py-28">
               <h2 id="my-certificates" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">Sertifikatlarim</h2>
               <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
-                {finished.map(({ course }) => (
+                {certificates.map((course) => (
                   <Link key={course.id} to={`/certificate/${course.id}`} className="p-cert block rounded-2xl pt-3">
                     <span className="p-arch flex h-[400px] flex-col items-center bg-[#14235C] px-8 pt-24 text-center text-white">
                       <span className="relative flex h-28 w-28 items-center justify-center text-[#101B3F]">
                         <span aria-hidden="true" className="p-star absolute inset-0 bg-[#F4B942]" />
                         <Award aria-hidden="true" className="relative h-12 w-12" strokeWidth={1.75} />
                       </span>
-                      <span className="mt-6 text-2xl font-extrabold leading-tight tracking-tight">{course.titleUz}</span>
+                      <span className="mt-6 text-2xl font-extrabold leading-tight tracking-tight">{course.name}</span>
                       <span className="mt-3 font-semibold text-[#F4B942]">Sertifikatni ochish</span>
                     </span>
                   </Link>
@@ -498,7 +410,7 @@ export function Profile() {
             <div className="mx-auto grid max-w-[1360px] items-end gap-12 px-5 pt-20 sm:px-10 lg:grid-cols-2 lg:pt-28">
               <div className="lg:self-center lg:pb-28">
                 <h2 id="my-certificates" className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl">Sertifikatingiz shu eshik ortida</h2>
-                <p className="mt-5 max-w-lg text-lg leading-relaxed text-[#56617F] md:text-xl">Kursdagi barcha darslarning testidan o'tsangiz, eshik ochiladi va ismingiz yozilgan sertifikat shu yerda turadi.</p>
+                <p className="mt-5 max-w-lg text-lg leading-relaxed text-[#56617F] md:text-xl">Kursdagi hamma darsni tugatsangiz, eshik ochiladi va ismingiz yozilgan sertifikat shu yerda turadi.</p>
               </div>
               <div ref={gateView.ref} aria-hidden="true" className={`p-gate mx-auto w-full max-w-[460px] ${gateView.inView ? 'is-in' : ''}`}>
                 <div className="p-gate-room h-[440px] bg-[#3158CC] px-3 pt-4 sm:h-[560px] sm:px-4 sm:pt-5">

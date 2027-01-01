@@ -1,10 +1,15 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
-import { useAuth } from '../context/AuthContext';
+import { LoginResult, nextPath, useAuth } from '../context/AuthContext';
 
 const EMAIL_KEY = 'lms_email';
-const DEMO = { name: "Demo o'quvchi", email: 'demo@example.com', phone: '', password: 'demo123' };
+
+const ERRORS: Record<Exclude<LoginResult, 'ok'>, string> = {
+  wrong: "Email yoki parol noto'g'ri. Tekshirib, qayta kiriting.",
+  unconfirmed: 'Emailingiz tasdiqlanmagan. Pochtangizga kelgan havolani bosing.',
+  failed: "Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.",
+};
 
 const savedEmail = () => {
   try {
@@ -20,43 +25,37 @@ export function Login() {
   const [remember, setRemember] = useState(() => Boolean(savedEmail()));
   const [isLoading, setIsLoading] = useState(false);
   const [failures, setFailures] = useState(0);
-  const [showError, setShowError] = useState(false);
+  const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  const { login, register, user } = useAuth();
+  const { login, user } = useAuth();
+  const { search } = useLocation();
   const navigate = useNavigate();
 
   // Naqsh yonib bo'lgach, bosh sahifaga o'tadi
   useEffect(() => {
     if (!done) return;
-    const id = window.setTimeout(() => navigate('/'), welcomeDelay());
+    const id = window.setTimeout(() => navigate(nextPath(search, '/')), welcomeDelay());
     return () => window.clearTimeout(id);
-  }, [done, navigate]);
+  }, [done, navigate, search]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isLoading || done) return;
     setIsLoading(true);
-    setShowError(false);
+    setError('');
 
-    setTimeout(() => {
-      setIsLoading(false);
-      if (login(email, password)) {
-        try {
-          if (remember) localStorage.setItem(EMAIL_KEY, email);
-          else localStorage.removeItem(EMAIL_KEY);
-        } catch { /* saqlab bo'lmasa ham kirish davom etadi */ }
-        setDone(true);
-      } else {
-        setFailures((n) => n + 1);
-        setShowError(true);
-      }
-    }, 500);
-  };
-
-  const enterDemo = () => {
-    if (isLoading || done) return;
-    // Bu brauzerda demo hisob hali bo'lmasa, birinchi bosishda ochiladi
-    if (login(DEMO.email, DEMO.password) || register(DEMO.name, DEMO.email, DEMO.phone, DEMO.password)) setDone(true);
+    const result = await login(email, password);
+    setIsLoading(false);
+    if (result !== 'ok') {
+      setFailures((n) => n + 1);
+      setError(ERRORS[result]);
+      return;
+    }
+    try {
+      if (remember) localStorage.setItem(EMAIL_KEY, email);
+      else localStorage.removeItem(EMAIL_KEY);
+    } catch { /* saqlab bo'lmasa ham kirish davom etadi */ }
+    setDone(true);
   };
 
   const firstName = user?.name.trim().split(/\s+/)[0];
@@ -73,7 +72,7 @@ export function Login() {
       welcome={done ? `Xush kelibsiz${firstName ? `, ${firstName}` : ''}` : undefined}
     >
       <form onSubmit={handleSubmit} className="space-y-6">
-        {showError && <FormError key={failures}>Email yoki parol noto'g'ri. Tekshirib, qayta kiriting.</FormError>}
+        {error && <FormError key={failures}>{error}</FormError>}
         <Field id="email" label="Email" type="email" autoComplete="email" placeholder="ism@email.com" value={email} onChange={setEmail} valid={isEmail(email)} required />
         <Field
           id="password" label="Parol" type="password" autoComplete="current-password" value={password} onChange={setPassword} required
@@ -85,11 +84,9 @@ export function Login() {
         <SubmitButton loading={isLoading} loadingText="Kirilmoqda...">Kirish</SubmitButton>
       </form>
 
-      <button type="button" onClick={enterDemo} className="mt-3 h-16 w-full rounded-full bg-[#E3EAF6] text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA]">Demo hisob bilan ko'rish</button>
-
       <p className="mt-8 text-center text-lg text-[#56617F]">
         Hisobingiz yo'qmi?{' '}
-        <Link to="/register" className="font-semibold text-[#2443A8] underline underline-offset-4">Ro'yxatdan o'ting</Link>
+        <Link to={`/register${search}`} className="font-semibold text-[#2443A8] underline underline-offset-4">Ro'yxatdan o'ting</Link>
       </p>
     </AuthLayout>
   );

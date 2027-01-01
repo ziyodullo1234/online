@@ -1,32 +1,9 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
-import { useAuth } from '../context/AuthContext';
+import { nextPath, useAuth } from '../context/AuthContext';
 
 const MIN_PASSWORD = 6;
-
-// DIQQAT: VITE_ bilan boshlangan qiymatlar brauzerdagi kodga tushadi va ularni har kim ko'ra oladi.
-// Saytni internetga chiqarishdan oldin bu so'rovni serverga ko'chiring.
-const BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
-const CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID;
-
-// Parol bu xabarga hech qachon qo'shilmasin.
-async function notifyTelegram(name: string, email: string, phone: string) {
-  if (!BOT_TOKEN || !CHAT_ID) return;
-  const time = new Date().toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' });
-  const text = `🔔 Yangi foydalanuvchi ro'yxatdan o'tdi\n\n👤 Ism: ${name}\n📧 Email: ${email}\n📱 Telefon: ${phone}\n🕐 Vaqt: ${time}`;
-
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: CHAT_ID, text }),
-    });
-    if (!response.ok) console.error('Telegram xabari yuborilmadi:', response.status);
-  } catch {
-    console.error("Telegram bilan bog'lanib bo'lmadi");
-  }
-}
 
 // "+998 " tayyor turadi, qolgan raqamlar yozilishi bilan guruhlanadi: +998 90 123 45 67
 const formatPhone = (value: string) => {
@@ -55,11 +32,13 @@ export function Register() {
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<'taken' | 'failed' | null>(null);
+  const [mustConfirm, setMustConfirm] = useState(false);
   const [failures, setFailures] = useState(0);
   const [done, setDone] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const moved = useRef(false);
-  const { register, checkEmailExists } = useAuth();
+  const { register } = useAuth();
+  const { search } = useLocation();
   const navigate = useNavigate();
 
   const tooShort = password.length < MIN_PASSWORD;
@@ -69,9 +48,9 @@ export function Register() {
   // Naqsh yonib bo'lgach, profilga o'tadi: naqsh o'sha yerda turadi
   useEffect(() => {
     if (!done) return;
-    const id = window.setTimeout(() => navigate('/profile'), welcomeDelay());
+    const id = window.setTimeout(() => navigate(nextPath(search, '/profile')), welcomeDelay());
     return () => window.clearTimeout(id);
-  }, [done, navigate]);
+  }, [done, navigate, search]);
 
   // Qadam almashganda birinchi maydon tayyor turadi
   useEffect(() => {
@@ -91,7 +70,7 @@ export function Register() {
     setFailures((n) => n + 1);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isLoading || done) return;
     setSubmitted(true);
@@ -105,34 +84,31 @@ export function Register() {
       document.getElementById(wrong)?.focus();
       return;
     }
-    if (step === 1 && checkEmailExists(email)) {
-      fail('taken');
-      return;
-    }
     if (step < 2) {
       go(step + 1);
       return;
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      try {
-        if (register(name.trim(), email, phone, password)) {
-          void notifyTelegram(name.trim(), email, phone); // javobi kutilmaydi, internet sekin bo'lsa ham kirish to'xtamaydi
-          setDone(true);
-        } else {
-          go(1);
-          fail('taken');
-        }
-      } catch (err) {
-        console.error('Register error:', err);
-        fail('failed');
-      }
-    }, 500);
+    const result = await register(name.trim(), email, phone, password);
+    setIsLoading(false);
+    if (result === 'ok') setDone(true);
+    else if (result === 'confirm') setMustConfirm(true);
+    else {
+      if (result === 'taken') go(1);
+      fail(result);
+    }
   };
 
   const firstName = name.trim().split(/\s+/)[0];
+
+  if (mustConfirm) {
+    return (
+      <AuthLayout title="Emailingizni tasdiqlang" subtitle={`${email} manziliga havola yubordik. Uni bosing, keyin hisobingizga kiring.`} panelTitle="Oxirgi qadam" panelText="Xat kelmasa, spam papkasini ham tekshiring." seed={name} lit={10}>
+        <Link to={`/login${search}`} className="flex h-16 items-center justify-center rounded-full bg-[#2443A8] text-lg font-bold text-white transition-colors hover:bg-[#14235C]">Kirish sahifasiga o'tish</Link>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout
@@ -191,8 +167,8 @@ export function Register() {
           <div className="mt-6">
             <FormError key={failures}>
               {error === 'taken'
-                ? <>Bu email allaqachon ro'yxatdan o'tgan. <Link to="/login" className="underline underline-offset-4">Hisobingizga kiring</Link></>
-                : "Ro'yxatdan o'tib bo'lmadi. Qayta urinib ko'ring."}
+                ? <>Bu email allaqachon ro'yxatdan o'tgan. <Link to={`/login${search}`} className="underline underline-offset-4">Hisobingizga kiring</Link></>
+                : "Ro'yxatdan o'tib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring."}
             </FormError>
           </div>
         )}
@@ -209,7 +185,7 @@ export function Register() {
         </p>
       )}
       <p className="mt-8 text-center text-lg text-[#56617F]">
-        Hisobingiz bormi? <Link to="/login" className="font-semibold text-[#2443A8] underline underline-offset-4">Kiring</Link>
+        Hisobingiz bormi? <Link to={`/login${search}`} className="font-semibold text-[#2443A8] underline underline-offset-4">Kiring</Link>
       </p>
     </AuthLayout>
   );

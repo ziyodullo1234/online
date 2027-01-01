@@ -322,7 +322,7 @@ function Hero({ onShowCourses }: { onShowCourses: () => void }) {
             ))}
           </h1>
           <p className="h-fade mx-auto mt-4 max-w-xl text-balance text-lg leading-relaxed text-[#D5DFF7] md:text-xl" style={{ animationDelay: '.5s' }}>
-            Dasturlash, dizayn, Excel va ingliz tili o'zbek tilida. Kurslar tez orada ochiladi.
+            Dasturlash, dizayn, Excel va ingliz tili o'zbek tilida.
           </p>
           <div className="h-fade mt-6 flex justify-center gap-2.5 sm:gap-3" style={{ animationDelay: '.65s' }}>
             <button type="button" onClick={onShowCourses} className="h-cta flex h-14 items-center rounded-full bg-[#F4B942] whitespace-nowrap px-[3vw] text-[clamp(13px,4vw,17px)] font-bold text-[#101B3F] sm:px-8 sm:text-lg">Kurslarni ko'rish</button>
@@ -491,7 +491,7 @@ export function Home() {
         <section ref={coursesRef} aria-labelledby="courses-title" className="relative scroll-mt-16 overflow-hidden bg-[#F4F7FB]">
           <div className={`${WRAP} py-20 lg:py-28`}>
             <div ref={headRef} className={`h-reveal flex flex-wrap items-end justify-between gap-x-8 gap-y-3 ${headIn ? 'is-in' : ''}`}>
-              <h2 id="courses-title" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Tez orada ochiladi</h2>
+              <h2 id="courses-title" className="text-4xl font-extrabold tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Kurslarimiz</h2>
               <Link to="/courses" className="py-2 text-lg font-semibold text-[#2443A8] underline decoration-2 underline-offset-[6px] transition-all duration-300 hover:text-[#101B3F] hover:underline-offset-[10px]">Barcha {DIRECTIONS.length} ta kursni ko'rish</Link>
             </div>
             <div ref={doorsRef} className="mt-12 min-h-[380px]">{doorsIn && <CourseDoors items={doors} light />}</div>

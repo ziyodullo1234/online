@@ -1,0 +1,476 @@
+import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router';
+import { ArrowDown, ArrowUp, Check, Pencil, Phone, Search, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { formatPrice } from '../components/courseMeta';
+import { Header } from '../components/Header';
+import { MessagePage } from '../components/MessagePage';
+import { Waiting } from '../components/Waiting';
+import { useAuth } from '../context/AuthContext';
+import { useCatalog } from '../context/CatalogContext';
+import { CourseState, Enrollment, Lesson, supabase, youtubeId } from '../lib/supabase';
+import { Direction, DIRECTIONS, Logo } from './Courses';
+import '../styles/premium.css';
+
+const EASE = 'cubic-bezier(.16, 1, .3, 1)';
+const styles = `
+.ad-star { clip-path: polygon(50% 0, 64.6% 14.6%, 85.4% 14.6%, 85.4% 35.4%, 100% 50%, 85.4% 64.6%, 85.4% 85.4%, 64.6% 85.4%, 50% 100%, 35.4% 85.4%, 14.6% 85.4%, 14.6% 64.6%, 0 50%, 14.6% 35.4%, 14.6% 14.6%, 35.4% 14.6%); }
+.ad-pick .ad-star { transition: transform .6s ${EASE}; }
+.ad-pick[aria-pressed='true'] .ad-star { transform: rotate(45deg); }
+.ad-pick .ad-star > * { transition: transform .6s ${EASE}; }
+.ad-pick[aria-pressed='true'] .ad-star > * { transform: rotate(-45deg); }
+.ad-dial { scrollbar-width: none; }
+.ad-dial::-webkit-scrollbar { display: none; }
+.ad-switch { transition: background-color .3s ease; }
+.ad-switch > span { transition: transform .4s ${EASE}; }
+.premium .ad-input:focus-visible { outline: none; border-color: #2443A8; box-shadow: 0 0 0 4px #C9D7F7; }
+@media (prefers-reduced-motion: reduce) { .ad-pick .ad-star, .ad-pick .ad-star > *, .ad-switch, .ad-switch > span { transition: none; } }
+`;
+const input = 'ad-input h-14 w-full rounded-2xl border-2 border-[#A9B6D3] bg-white px-5 text-lg transition-[border-color,box-shadow] duration-300 placeholder:text-[#6B7591] hover:border-[#6F80AB]';
+const primary = 'flex h-14 items-center justify-center gap-2 rounded-full bg-[#2443A8] px-7 text-lg font-bold text-white transition-colors duration-300 hover:bg-[#14235C] disabled:bg-[#C3CEE6] disabled:text-[#3C4868]';
+const quiet = 'flex h-14 items-center justify-center gap-2 rounded-full bg-[#E3EAF6] px-7 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA] disabled:text-[#56617F]';
+const iconButton = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-300 hover:bg-[#E3EAF6] disabled:opacity-30';
+
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getDate()}-${MONTHS[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const failed = () => toast.error("Saqlanmadi. Internetni tekshirib, qayta urinib ko'ring.");
+
+const TABS = [
+  { id: 'arizalar', name: 'Arizalar' },
+  { id: 'darslar', name: 'Kurslar va darslar' },
+  { id: 'oquvchilar', name: "O'quvchilar" },
+] as const;
+
+/** Sahifani ko'rsatish shunchaki qulaylik. Haqiqiy himoya bazada: admin bo'lmaganga server ma'lumot bermaydi. */
+export function Admin() {
+  const { user, ready } = useAuth();
+  const catalog = useCatalog();
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t.id === params.get('bolim'))?.id ?? 'arizalar';
+
+  if (!ready || !catalog.ready) return <Waiting />;
+  if (!user) return <Navigate to="/login?next=/admin" replace />;
+  if (!user.isAdmin) return <MessagePage title="Bu sahifa faqat adminlar uchun" text="Admin hisobingiz bo'lsa, chiqib, o'sha hisob bilan kiring." to="/" action="Bosh sahifaga qaytish" />;
+
+  return (
+    <div className="premium min-h-screen" style={{ background: '#E9EFFA' }}>
+      <style>{styles}</style>
+      <Header />
+      <div className="bg-[#101B4D] text-white">
+        <div className="mx-auto max-w-[1360px] px-5 pt-8 sm:px-10 lg:pt-12">
+          <h1 className="text-4xl font-extrabold tracking-[-0.04em] sm:text-6xl">Boshqaruv</h1>
+          <nav aria-label="Bo'limlar" className="ad-dial -mx-5 mt-7 flex gap-1 overflow-x-auto px-5 sm:mx-0 sm:px-0">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined} onClick={() => setParams({ bolim: t.id })} className={`h-14 shrink-0 rounded-t-2xl px-5 text-lg font-bold transition-colors duration-300 sm:px-7 ${tab === t.id ? 'bg-[#E9EFFA] text-[#101B3F]' : 'text-[#D5DFF7] hover:bg-[#1D2D6E]'}`}>{t.name}</button>
+            ))}
+          </nav>
+        </div>
+      </div>
+      <main className="mx-auto max-w-[1360px] px-5 pb-24 pt-8 sm:px-10 lg:pt-10">
+        {tab === 'arizalar' ? <Requests /> : tab === 'darslar' ? <Content /> : <Students />}
+      </main>
+    </div>
+  );
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="rounded-3xl bg-white px-6 py-14 text-center text-lg text-[#56617F]">{children}</p>;
+}
+
+function CourseStar({ direction, size = 'h-14 w-14' }: { direction: Direction; size?: string }) {
+  return (
+    <span aria-hidden="true" className={`ad-star flex shrink-0 items-center justify-center ${size}`} style={{ background: direction.room, color: direction.ink }}>
+      <Logo direction={direction} className="h-[42%] w-[42%]" />
+    </span>
+  );
+}
+
+/* ---------- Arizalar ---------- */
+
+const STATUS = {
+  pending: { name: 'Yangi', color: 'bg-[#FCE5B2]' },
+  active: { name: 'Tasdiqlangan', color: 'bg-[#C5EBE8]' },
+  rejected: { name: 'Rad etilgan', color: 'bg-[#FBD9D5]' },
+} as const;
+const METHODS = { click: 'Click', payme: 'Payme', free: 'Bepul' };
+type Status = Enrollment['status'];
+
+function Requests() {
+  const [rows, setRows] = useState<Enrollment[] | null>(null);
+  const [broken, setBroken] = useState(false);
+  const [filter, setFilter] = useState<Status>('pending');
+  const [busy, setBusy] = useState('');
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('enrollments').select('*').order('created_at', { ascending: false }).limit(1000);
+    setBroken(Boolean(error));
+    if (data) setRows(data);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const change = async (row: Enrollment, status: Status) => {
+    setBusy(row.id);
+    const { data, error } = await supabase.from('enrollments').update({ status }).eq('id', row.id).select('id');
+    setBusy('');
+    if (error || !data.length) return failed();
+    setRows((old) => old && old.map((r) => (r.id === row.id ? { ...r, status } : r)));
+    toast.success(status === 'active' ? `${row.name} uchun kurs ochildi` : status === 'rejected' ? 'Ariza rad etildi' : 'Ariza yangilar qatoriga qaytdi');
+  };
+
+  if (broken) return <Empty>Arizalar yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
+  if (!rows) return <Empty>Yuklanmoqda</Empty>;
+  const shown = rows.filter((r) => r.status === filter);
+
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(STATUS) as Status[]).map((s) => (
+          <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)} className={`h-12 rounded-full px-5 text-lg font-semibold transition-colors duration-300 ${filter === s ? 'bg-[#101B4D] text-white' : 'bg-white hover:bg-[#CBD6EA]'}`}>
+            {STATUS[s].name} <span className="tabular-nums">{rows.filter((r) => r.status === s).length}</span>
+          </button>
+        ))}
+      </div>
+      <div className="mt-5">
+        {!shown.length ? <Empty>{filter === 'pending' ? "Yangi ariza yo'q. O'quvchi kursga yozilsa, shu yerda chiqadi." : "Bu yerda hali hech narsa yo'q."}</Empty> : (
+          <ul className="grid gap-3">
+            {shown.map((r) => {
+              const d = DIRECTIONS.find((x) => x.id === r.course_id);
+              return (
+                <li key={r.id} className="grid items-center gap-x-6 gap-y-4 rounded-3xl bg-white p-4 sm:p-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.1fr)_auto]">
+                  <div className="flex items-center gap-4">
+                    {d && <CourseStar direction={d} />}
+                    <div className="min-w-0">
+                      <p className="text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{r.name}</p>
+                      <a href={`tel:${r.phone.replace(/[^\d+]/g, '')}`} className="mt-1 inline-flex items-center gap-2 text-lg font-semibold text-[#2443A8] underline-offset-4 hover:underline"><Phone aria-hidden="true" className="h-4 w-4" />{r.phone}</a>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-lg font-bold">{d?.name ?? r.course_id}, {r.price === null ? "narxi e'lon qilinmagan" : formatPrice(r.price)}</p>
+                    <p className="text-[#56617F]">{METHODS[r.method]}, buyurtma {r.order_no}, {when(r.created_at)}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {r.status !== 'active' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'active')} className={`${primary} flex-1`}><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} />Tasdiqlash</button>}
+                    {r.status === 'pending' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'rejected')} className={`${quiet} flex-1`}>Rad etish</button>}
+                    {r.status === 'active' && <button type="button" disabled={busy === r.id} onClick={() => void change(r, 'pending')} className={`${quiet} flex-1`}>Kursni yopish</button>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+}
+
+/* ---------- Kurslar va darslar ---------- */
+
+function Content() {
+  const catalog = useCatalog();
+  const [params, setParams] = useSearchParams();
+  const direction = DIRECTIONS.find((d) => d.id === params.get('kurs')) ?? DIRECTIONS[0];
+  const course = catalog.course(direction.id);
+
+  return (
+    <>
+      <div role="group" aria-label="Kursni tanlang" className="ad-dial -mx-5 flex gap-1 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+        {DIRECTIONS.map((d) => (
+          <button key={d.id} type="button" aria-pressed={d.id === direction.id} onClick={() => setParams({ bolim: 'darslar', kurs: d.id })} className={`ad-pick flex w-[100px] shrink-0 flex-col items-center rounded-2xl px-1 py-3 transition-colors duration-300 ${d.id === direction.id ? 'bg-white' : 'hover:bg-[#DCE5F5]'}`}>
+            <CourseStar direction={d} />
+            <span className="mt-2 text-[15px] font-bold">{d.name}</span>
+            <span className="text-[13px] text-[#56617F]">{catalog.isOpen(d.id) ? 'Ochiq' : 'Yopiq'}, {catalog.lessons(d.id).length} dars</span>
+          </button>
+        ))}
+      </div>
+      {course
+        ? (
+          <div key={direction.id} className="mt-6 grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-7">
+            <Lessons direction={direction} lessons={catalog.lessons(direction.id)} />
+            <Settings direction={direction} course={course} count={catalog.lessons(direction.id).length} />
+          </div>
+        )
+        : <div className="mt-6"><Empty>Bu kurs bazada topilmadi. Supabase'dagi courses jadvaliga "{direction.id}" qatorini qo'shing.</Empty></div>}
+    </>
+  );
+}
+
+function Switch({ checked, disabled, onChange, title, text }: { checked: boolean; disabled?: boolean; onChange: (value: boolean) => void; title: string; text: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex w-full items-center justify-between gap-5 rounded-2xl py-3 text-left disabled:opacity-60">
+      <span><span className="block text-lg font-bold">{title}</span><span className="block leading-snug text-[#56617F]">{text}</span></span>
+      <span aria-hidden="true" className={`ad-switch h-9 w-16 shrink-0 rounded-full p-1 ${checked ? 'bg-[#0B7673]' : 'bg-[#8C99B8]'}`}><span className="block h-7 w-7 rounded-full bg-white" style={{ transform: checked ? 'translateX(28px)' : 'none' }} /></span>
+    </button>
+  );
+}
+
+function Settings({ direction, course, count }: { direction: Direction; course: CourseState; count: number }) {
+  const { reload } = useCatalog();
+  const [price, setPrice] = useState(course.price === null ? '' : String(course.price));
+  const [teacher, setTeacher] = useState(course.teacher);
+  const [busy, setBusy] = useState(false);
+  const digits = price.replace(/\D/g, '');
+  const value = digits ? Number(digits) : null;
+  const changed = value !== course.price || teacher.trim() !== course.teacher;
+
+  const save = async (patch: Partial<CourseState>, message: string) => {
+    setBusy(true);
+    const { data, error } = await supabase.from('courses').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', course.id).select('id');
+    if (!error && data.length) {
+      await reload();
+      toast.success(message);
+    } else failed();
+    setBusy(false);
+  };
+
+  return (
+    <section aria-labelledby="settings" className="rounded-3xl bg-white p-5 sm:p-7 lg:sticky lg:top-20">
+      <h2 id="settings" className="text-2xl font-extrabold tracking-tight">{direction.name} sozlamalari</h2>
+      <div className="mt-3">
+        <Switch
+          checked={course.is_open} disabled={busy || (!count && !course.is_open)} title="Kurs ochiq"
+          text={count ? "O'quvchilar darslarni ko'radi" : "Avval kamida bitta dars qo'shing"}
+          onChange={(v) => void save({ is_open: v }, v ? 'Kurs ochildi' : 'Kurs yopildi')}
+        />
+        <Switch
+          checked={course.is_complete} disabled={busy || (!count && !course.is_complete)} title="Hamma dars qo'shilgan"
+          text="Yoqilsa, kursni tugatganlar sertifikat oladi"
+          onChange={(v) => void save({ is_complete: v }, v ? 'Sertifikat yoqildi' : "Sertifikat o'chirildi")}
+        />
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); void save({ price: value, teacher: teacher.trim() }, 'Saqlandi'); }} className="mt-4 grid gap-4">
+        <div>
+          <label htmlFor="price" className="mb-2 block font-semibold">Narxi, so'm</label>
+          <input id="price" inputMode="numeric" autoComplete="off" value={digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} onChange={(e) => setPrice(e.target.value.replace(/\D/g, '').slice(0, 9))} placeholder="450 000" aria-describedby="price-note" className={input} />
+          <p id="price-note" className="mt-2 text-[15px] text-[#56617F]">{value === null ? "Bo'sh tursa, saytda \"Tez orada e'lon qilinadi\" chiqadi" : value === 0 ? "0 bo'lsa, kurs hammaga bepul" : `Saytda ${formatPrice(value)} deb chiqadi`}</p>
+        </div>
+        <div>
+          <label htmlFor="teacher" className="mb-2 block font-semibold">Ustoz</label>
+          <input id="teacher" autoComplete="off" maxLength={120} value={teacher} onChange={(e) => setTeacher(e.target.value)} placeholder="Ism va familiya" className={input} />
+        </div>
+        <button type="submit" disabled={busy || !changed} className={primary}>Saqlash</button>
+      </form>
+    </section>
+  );
+}
+
+function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson[] }) {
+  const { reload } = useCatalog();
+  const [videos, setVideos] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<Lesson | null>(null);
+  const [removing, setRemoving] = useState('');
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLDivElement>(null);
+  const ids = lessons.map((l) => l.id).join(',');
+
+  const loadVideos = useCallback(async () => {
+    if (!ids) return;
+    const { data } = await supabase.from('lesson_videos').select('lesson_id, youtube_id').in('lesson_id', ids.split(','));
+    if (data) setVideos(Object.fromEntries(data.map((v) => [v.lesson_id, v.youtube_id])));
+  }, [ids]);
+  useEffect(() => { void loadVideos(); }, [loadVideos]);
+
+  const move = async (index: number, step: number) => {
+    const order = lessons.map((l) => l.id);
+    [order[index], order[index + step]] = [order[index + step], order[index]];
+    setBusy(true);
+    const { error } = await supabase.rpc('reorder_lessons', { p_course: direction.id, p_ids: order });
+    if (error) failed();
+    else await reload();
+    setBusy(false);
+  };
+
+  const remove = async (lesson: Lesson) => {
+    setBusy(true);
+    const { data, error } = await supabase.from('lessons').delete().eq('id', lesson.id).select('id');
+    if (error || !data.length) failed();
+    else {
+      if (editing?.id === lesson.id) setEditing(null);
+      await reload();
+      toast.success("Dars o'chirildi");
+    }
+    setRemoving('');
+    setBusy(false);
+  };
+
+  const edit = (lesson: Lesson) => {
+    setEditing(lesson);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  return (
+    <div className="grid gap-5">
+      <div ref={formRef}>
+        <LessonForm
+          key={editing?.id ?? 'new'} direction={direction} lesson={editing} video={editing ? videos[editing.id] : undefined} number={lessons.length + 1}
+          onCancel={() => setEditing(null)}
+          onSaved={async () => { setEditing(null); await Promise.all([reload(), loadVideos()]); }}
+        />
+      </div>
+      {!lessons.length ? <Empty>{direction.name} kursida hali dars yo'q. Birinchisini yuqoridan qo'shing.</Empty> : (
+        <section aria-labelledby="lessons" className="rounded-3xl bg-white p-3 sm:p-4">
+          <h2 id="lessons" className="px-3 pb-2 pt-2 text-2xl font-extrabold tracking-tight">{lessons.length} ta dars</h2>
+          <ol>
+            {lessons.map((l, i) => (
+              <li key={l.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl p-3 ${editing?.id === l.id ? 'bg-[#E3EAF6]' : ''}`}>
+                <Thumb id={videos[l.id]} direction={direction} className="w-28 sm:w-36" />
+                <div className="min-w-[9rem] flex-1">
+                  <p className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">{i + 1}. {l.title}</p>
+                  {l.is_free && <p className="font-semibold text-[#0B7673]">Hammaga bepul</p>}
+                </div>
+                {removing === l.id ? (
+                  <div className="flex items-center gap-2">
+                    <button type="button" disabled={busy} onClick={() => void remove(l)} className="h-11 rounded-full bg-[#B02A22] px-5 font-bold text-white transition-colors hover:bg-[#8F1F18]">O'chirish</button>
+                    <button type="button" onClick={() => setRemoving('')} className="h-11 rounded-full bg-[#E3EAF6] px-5 font-bold transition-colors hover:bg-[#CBD6EA]">Qolsin</button>
+                  </div>
+                ) : (
+                  <div className="flex">
+                    <button type="button" disabled={busy || i === 0} onClick={() => void move(i, -1)} aria-label={`${l.title}: yuqoriga`} title="Yuqoriga" className={iconButton}><ArrowUp className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy || i === lessons.length - 1} onClick={() => void move(i, 1)} aria-label={`${l.title}: pastga`} title="Pastga" className={iconButton}><ArrowDown className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy} onClick={() => edit(l)} aria-label={`${l.title}: o'zgartirish`} title="O'zgartirish" className={iconButton}><Pencil className="h-5 w-5" /></button>
+                    <button type="button" disabled={busy} onClick={() => setRemoving(l.id)} aria-label={`${l.title}: o'chirish`} title="O'chirish" className={`${iconButton} text-[#B02A22]`}><Trash2 className="h-5 w-5" /></button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** Videoning YouTube'dagi rasmi, bo'lmasa kurs belgisi */
+function Thumb({ id, direction, className }: { id?: string; direction: Direction; className: string }) {
+  return (
+    <span className={`relative flex aspect-video shrink-0 items-center justify-center overflow-hidden rounded-xl ${className}`} style={{ background: direction.room, color: direction.ink } as CSSProperties}>
+      <Logo direction={direction} className="h-1/2 w-1/2" />
+      {id && <img src={`https://i.ytimg.com/vi/${id}/mqdefault.jpg`} alt="" loading="lazy" onError={(e) => { e.currentTarget.hidden = true; }} className="absolute inset-0 h-full w-full object-cover" />}
+    </span>
+  );
+}
+
+interface LessonFormProps { direction: Direction; lesson: Lesson | null; video?: string; number: number; onCancel: () => void; onSaved: () => Promise<void> }
+
+function LessonForm({ direction, lesson, video, number, onCancel, onSaved }: LessonFormProps) {
+  const [title, setTitle] = useState(lesson?.title ?? '');
+  const [link, setLink] = useState(video ? `https://youtu.be/${video}` : '');
+  const [free, setFree] = useState(lesson?.is_free ?? false);
+  const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const id = youtubeId(link);
+  const linkError = link.trim() && !id ? "Bu YouTube videosining havolasi emas. Videoni ochib, \"Ulashish\" tugmasidan nusxa oling." : submitted && !id ? 'Video havolasini kiriting' : '';
+  const titleError = submitted && !title.trim() ? 'Dars nomini yozing' : '';
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    if (!title.trim() || !id) {
+      document.getElementById(!title.trim() ? 'lesson-title' : 'lesson-link')?.focus();
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.rpc('save_lesson', { p_id: lesson?.id ?? null, p_course: direction.id, p_title: title.trim(), p_youtube: id, p_free: free });
+    if (error) failed();
+    else {
+      await onSaved();
+      toast.success(lesson ? 'Dars saqlandi' : "Dars qo'shildi");
+      if (!lesson) {
+        setTitle('');
+        setLink('');
+        setFree(false);
+        setSubmitted(false);
+        titleRef.current?.focus({ preventScroll: true });
+      }
+    }
+    setBusy(false);
+  };
+
+  return (
+    <form onSubmit={(e) => void submit(e)} noValidate className="rounded-3xl bg-white p-5 sm:p-7">
+      <h2 className="text-2xl font-extrabold tracking-tight">{lesson ? "Darsni o'zgartirish" : "Yangi dars qo'shish"}</h2>
+      <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_220px] sm:gap-6">
+        <div className="grid gap-4">
+          <div>
+            <label htmlFor="lesson-title" className="mb-2 block font-semibold">Dars nomi</label>
+            <input ref={titleRef} id="lesson-title" autoComplete="off" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={lesson ? '' : `${number}-dars mavzusi`} aria-invalid={!!titleError} aria-describedby="lesson-title-error" className={input} />
+            {titleError && <p id="lesson-title-error" className="mt-2 font-medium text-[#B02A22]">{titleError}</p>}
+          </div>
+          <div>
+            <label htmlFor="lesson-link" className="mb-2 block font-semibold">YouTube havolasi</label>
+            <input id="lesson-link" type="url" inputMode="url" autoComplete="off" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtu.be/..." aria-invalid={!!linkError} aria-describedby="lesson-link-error" className={input} />
+            {linkError && <p id="lesson-link-error" className="mt-2 font-medium text-[#B02A22]">{linkError}</p>}
+          </div>
+        </div>
+        <Thumb key={id} id={id ?? undefined} direction={direction} className="w-full self-start sm:mt-8" />
+      </div>
+      <div className="mt-2"><Switch checked={free} onChange={setFree} title="Hammaga bepul" text="Yozilmagan odam ham shu darsni ko'ra oladi" /></div>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <button type="submit" disabled={busy} className={primary}>{busy ? 'Saqlanmoqda...' : lesson ? 'Saqlash' : "Darsni qo'shish"}</button>
+        {lesson && <button type="button" onClick={onCancel} className={quiet}>Bekor qilish</button>}
+      </div>
+    </form>
+  );
+}
+
+/* ---------- O'quvchilar ---------- */
+
+interface Student { id: string; name: string; phone: string; email: string; created_at: string }
+
+function Students() {
+  const [rows, setRows] = useState<Student[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [courses, setCourses] = useState<Record<string, string[]>>({});
+  const [broken, setBroken] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const load = useCallback(async () => {
+    const [p, e] = await Promise.all([
+      supabase.from('profiles').select('id, name, phone, email, created_at', { count: 'exact' }).order('created_at', { ascending: false }).limit(1000),
+      supabase.from('enrollments').select('user_id, course_id').eq('status', 'active').limit(1000),
+    ]);
+    setBroken(Boolean(p.error || e.error));
+    if (!p.data || !e.data) return;
+    const map: Record<string, string[]> = {};
+    for (const row of e.data) (map[row.user_id] ??= []).push(DIRECTIONS.find((d) => d.id === row.course_id)?.name ?? row.course_id);
+    setCourses(map);
+    setRows(p.data);
+    setTotal(p.count ?? p.data.length);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  if (broken) return <Empty>O'quvchilar yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
+  if (!rows) return <Empty>Yuklanmoqda</Empty>;
+  const text = query.trim().toLowerCase();
+  const digits = text.replace(/\D/g, '');
+  const shown = rows.filter((s) => !text || `${s.name} ${s.email}`.toLowerCase().includes(text) || (digits.length > 2 && s.phone.replace(/\D/g, '').includes(digits)));
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-2xl font-extrabold tracking-tight">{total} ta hisob</h2>
+        <div className="relative w-full sm:w-96">
+          <Search aria-hidden="true" className="absolute left-5 top-[18px] h-5 w-5 text-[#56617F]" />
+          <input type="search" aria-label="Ism, telefon yoki email bo'yicha qidirish" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism, telefon yoki email" className={`${input}`} style={{ paddingLeft: 52 }} />
+        </div>
+      </div>
+      <div className="mt-5">
+        {!shown.length ? <Empty>{rows.length ? 'Bunday o\'quvchi topilmadi.' : "Hali hech kim ro'yxatdan o'tmagan."}</Empty> : (
+          <ul className="divide-y-2 divide-[#E9EFFA] overflow-hidden rounded-3xl bg-white">
+            {shown.map((s) => (
+              <li key={s.id} className="grid gap-x-6 gap-y-1 px-5 py-4 sm:px-7 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_minmax(0,1fr)] md:items-center">
+                <div><p className="text-lg font-bold [overflow-wrap:anywhere]">{s.name || 'Ismsiz'}</p><p className="text-[#56617F]">{when(s.created_at)}</p></div>
+                <div className="text-lg"><a href={`tel:${s.phone.replace(/[^\d+]/g, '')}`} className="font-semibold text-[#2443A8] underline-offset-4 hover:underline">{s.phone}</a><p className="text-base text-[#56617F] [overflow-wrap:anywhere]">{s.email}</p></div>
+                <p className="font-semibold">{courses[s.id]?.join(', ') ?? <span className="font-normal text-[#56617F]">Kursi yo'q</span>}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="mt-5 text-[#56617F]">Yangi admin qo'shish saytda yo'q, bu xavfsizlik uchun. U <Link to="https://supabase.com/dashboard" target="_blank" className="text-[#2443A8] underline underline-offset-4">Supabase</Link> orqali qilinadi.</p>
+    </>
+  );
+}

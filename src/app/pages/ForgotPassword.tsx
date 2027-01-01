@@ -3,12 +3,13 @@ import { Link } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail } from '../components/AuthLayout';
 import { useAuth } from '../context/AuthContext';
 
-type Step = 'email' | 'reset' | 'done';
+type Step = 'email' | 'sent' | 'reset' | 'done';
 
 const MIN_PASSWORD = 6;
 
 export function ForgotPassword() {
-  const [step, setStep] = useState<Step>('email');
+  const { recovering, sendReset, setPassword } = useAuth();
+  const [chosen, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -16,65 +17,62 @@ export function ForgotPassword() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [failures, setFailures] = useState(0);
-  const { checkEmailExists, resetPassword } = useAuth();
+  // Emaildagi havola shu sahifaga qaytaradi, shunda yangi parol so'raladi
+  const step = recovering ? 'reset' : chosen;
 
   const tooShort = newPassword.length < MIN_PASSWORD;
   const mismatch = newPassword !== confirmPassword;
 
-  const lit = { email: isEmail(email) ? 3 : 0, reset: 4 + (tooShort ? 0 : 2) + (tooShort || mismatch ? 0 : 2), done: 10 }[step];
+  const lit = { email: isEmail(email) ? 3 : 0, sent: 5, reset: 4 + (tooShort ? 0 : 2) + (tooShort || mismatch ? 0 : 2), done: 10 }[step];
 
   const fail = (message: string) => {
     setError(message);
     setFailures((n) => n + 1);
   };
 
-  const handleCheckEmail = (e: FormEvent) => {
+  const handleSend = async (e: FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     setError('');
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      if (checkEmailExists(email)) setStep('reset');
-      else fail("Bu email ro'yxatdan o'tmagan. Yozilishini tekshiring.");
-    }, 400);
+    const ok = await sendReset(email);
+    setIsLoading(false);
+    if (ok) setStep('sent');
+    else fail("Xat yuborilmadi. Birozdan keyin qayta urinib ko'ring.");
   };
 
-  const handleReset = (e: FormEvent) => {
+  const handleReset = async (e: FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    if (tooShort || mismatch) return;
-
+    if (tooShort || mismatch || isLoading) return;
     setError('');
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      if (resetPassword(email, newPassword)) {
-        setStep('done');
-      } else {
-        fail("Parol yangilanmadi. Emailni qayta kiritib ko'ring.");
-        setStep('email');
-      }
-    }, 400);
+    const ok = await setPassword(newPassword);
+    setIsLoading(false);
+    if (ok) setStep('done');
+    else fail("Parol yangilanmadi. Havola eskirgan bo'lishi mumkin, yangisini so'rang.");
   };
 
   const copy = {
     email: { title: 'Parolni tiklash', subtitle: "Ro'yxatdan o'tgan emailingizni kiriting." },
-    reset: { title: 'Yangi parol', subtitle: `${email} uchun yangi parol tanlang.` },
-    done: { title: 'Parol yangilandi', subtitle: 'Endi yangi parolingiz bilan kirishingiz mumkin.' },
+    sent: { title: 'Pochtangizni oching', subtitle: `${email} ro'yxatdan o'tgan bo'lsa, unga parolni tiklash havolasi boradi. Kelmasa, spam papkasini tekshiring.` },
+    reset: { title: 'Yangi parol', subtitle: 'Hisobingiz uchun yangi parol tanlang.' },
+    done: { title: 'Parol yangilandi', subtitle: 'Hisobingizga kirdingiz. Keyingi safar yangi parolni yozing.' },
   }[step];
 
   return (
     <AuthLayout {...copy} panelTitle="Hammasi joyida turibdi" panelText="Faqat parol yangilanadi. Kurslaringiz va rekordlaringiz o'chmaydi." seed={email.split('@')[0]} typed={email.length + newPassword.length + confirmPassword.length} lit={lit}>
       {step === 'email' && (
-        <form key="email" onSubmit={handleCheckEmail} className="space-y-6">
+        <form key="email" onSubmit={handleSend} className="space-y-6">
           {error && <FormError key={failures}>{error}</FormError>}
           <Field id="email" label="Email" type="email" autoComplete="email" placeholder="ism@email.com" value={email} onChange={setEmail} valid={isEmail(email)} required />
-          <SubmitButton loading={isLoading} loadingText="Tekshirilmoqda...">Davom etish</SubmitButton>
+          <SubmitButton loading={isLoading} loadingText="Yuborilmoqda...">Havola yuborish</SubmitButton>
         </form>
       )}
 
       {step === 'reset' && (
         <form key="reset" onSubmit={handleReset} className="space-y-6">
+          {error && <FormError key={failures}>{error}</FormError>}
           <Field
             id="newPassword" label="Yangi parol" type="password" autoComplete="new-password" value={newPassword} onChange={setNewPassword} valid={!tooShort} minStars={MIN_PASSWORD} required autoFocus
             hint={`Kamida ${MIN_PASSWORD} ta belgi`}
@@ -90,7 +88,7 @@ export function ForgotPassword() {
       )}
 
       {step === 'done' ? (
-        <Link to="/login" className="flex h-16 items-center justify-center rounded-full bg-[#2443A8] text-lg font-bold text-white transition-colors hover:bg-[#14235C]">Kirish sahifasiga o'tish</Link>
+        <Link to="/profile" className="flex h-16 items-center justify-center rounded-full bg-[#2443A8] text-lg font-bold text-white transition-colors hover:bg-[#14235C]">Profilga o'tish</Link>
       ) : (
         <p className="mt-8 text-center text-lg"><Link to="/login" className="font-semibold text-[#2443A8] underline underline-offset-4">Kirish sahifasiga qaytish</Link></p>
       )}

@@ -5,8 +5,10 @@ import jsPDF from 'jspdf';
 import { toast } from 'sonner';
 import { Header } from '../components/Header';
 import { MessagePage } from '../components/MessagePage';
+import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
-import { Course, mockCourses } from '../data/mockData';
+import { useCatalog } from '../context/CatalogContext';
+import { DIRECTIONS } from './Courses';
 import '../styles/premium.css';
 
 const W = 1188; // A4 yotiq, 297 x 210 mm
@@ -15,7 +17,7 @@ const SCALE = 2;
 const PANEL = 280;
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
-interface CertificateData { name: string; course: string; instructor: string; date: string }
+interface CertificateData { name: string; course: string; instructor: string; date: string; serial: number }
 
 function drawStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
   ctx.beginPath();
@@ -75,65 +77,66 @@ function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData) {
 
   ctx.fillStyle = '#F4B942';
   ctx.fillRect(left, 610, 90, 6);
-  text(`O'qituvchi: ${data.instructor}`, 664, 22, 500, '#101B3F');
-  text(`Sana: ${data.date}`, 700, 22, 500, '#101B3F');
-  text('EduPlatform', 760, 26, 800, '#14235C');
+  if (data.instructor) text(`O'qituvchi: ${data.instructor}`, 664, 22, 500, '#101B3F');
+  text(`Sana: ${data.date}, raqami: ${data.serial}`, 700, 22, 500, '#101B3F');
+  text("Erkinov O'quv markazi", 760, 26, 800, '#14235C');
 }
 
+const formatDate = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-yil ${d.getDate()}-${MONTHS[d.getMonth()]}`;
+};
+
 export function Certificate() {
-  const { courseId } = useParams<{ courseId: string }>();
-  const { user, issueCertificate } = useAuth();
+  const { courseId = '' } = useParams<{ courseId: string }>();
+  const { user, ready, claimCertificate } = useAuth();
+  const catalog = useCatalog();
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [today] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-yil ${d.getDate()}-${MONTHS[d.getMonth()]}`;
-  });
+  const [asked, setAsked] = useState(false);
 
-  // Darslar va ustoz mockData.ts ga hali qo'shilmagan bo'lishi mumkin
-  const course: (Course & { lessons?: unknown[]; instructor?: string }) | undefined = mockCourses.find((c) => c.id === courseId);
-  const progress = courseId ? user?.progress[courseId] : undefined;
-  const total = course?.lessons?.length ?? 0;
-  const done = progress?.completedLessons.length ?? 0;
-  const completed = total > 0 && done === total;
-  const issued = !!progress?.certificateIssued;
+  const course = DIRECTIONS.find((d) => d.id === courseId);
+  const certificate = user?.certificates.find((c) => c.course_id === courseId);
+  const lessons = catalog.lessons(courseId);
+  const done = lessons.filter((l) => user?.completed.includes(l.id)).length;
+  const claimable = Boolean(user && !certificate && catalog.course(courseId)?.is_complete && lessons.length && done === lessons.length);
+
+  // Hamma dars tugagan, lekin sertifikat hali olinmagan bo'lsa, serverdan so'raladi
+  useEffect(() => {
+    if (claimable && !asked) void claimCertificate(courseId).finally(() => setAsked(true));
+  }, [claimable, asked, courseId, claimCertificate]);
 
   useEffect(() => {
-    if (courseId && completed && !issued) issueCertificate(courseId);
-  }, [courseId, completed, issued]);
-
-  const name = user?.name ?? '';
-  const title = course?.titleUz ?? '';
-  const instructor = course?.instructor ?? '';
-
-  useEffect(() => {
-    if (!completed) return;
+    if (!certificate || !course) return;
     let cancelled = false;
+    const data = { name: certificate.name, course: course.name, instructor: certificate.teacher, date: formatDate(certificate.issued_at), serial: certificate.serial };
     const draw = () => {
-      if (!cancelled && canvasRef.current) drawCertificate(canvasRef.current, { name, course: title, instructor, date: today });
+      if (!cancelled && canvasRef.current) drawCertificate(canvasRef.current, data);
     };
     draw();
     // Shrift yuklangach, qayta chizamiz
-    Promise.all([400, 500, 700, 800].map((w) => document.fonts.load(`${w} 40px Onest`, `Sertifikat ${name} ${title} ${instructor}`))).then(draw, draw);
+    Promise.all([400, 500, 700, 800].map((w) => document.fonts.load(`${w} 40px Onest`, Object.values(data).join(' ')))).then(draw, draw);
     return () => { cancelled = true; };
-  }, [completed, name, title, instructor, today]);
-
-  if (!user) return <Navigate to="/login" replace />;
+  }, [certificate, course]);
 
   if (!course) {
     return <MessagePage title="Sertifikat topilmadi" text="Bunday kurs yo'q yoki havola eskirgan." to="/courses" action="Kurslarni ko'rish" />;
   }
+  if (!ready || !catalog.ready || (claimable && !asked)) return <Waiting />;
+  if (!user) return <Navigate to={`/login?next=/certificate/${courseId}`} replace />;
 
-  if (!completed) {
+  if (!certificate) {
     return (
       <MessagePage
         title="Sertifikat hali tayyor emas"
-        text={total ? `${total} ta darsdan ${done} tasini tugatdingiz. Qolganlarini yakunlasangiz, sertifikat shu yerda chiqadi.` : "Bu kursning darslari hali qo'shilmagan."}
-        to={`/course/${course.id}`}
+        text={!lessons.length ? "Bu kursning darslari hali qo'shilmagan."
+          : done < lessons.length ? `${lessons.length} ta darsdan ${done} tasini tugatdingiz. Qolganlarini yakunlasangiz, sertifikat shu yerda chiqadi.`
+            : "Hozirgi hamma darsni tugatdingiz. Kursga oxirgi dars qo'shilgach, sertifikat shu yerda chiqadi."}
+        to={catalog.link(courseId)}
         action="Kursga qaytish"
       >
-        {total > 0 && (
+        {lessons.length > 0 && (
           <div className="mt-6 h-3 overflow-hidden rounded-full bg-[#DAE2F0]">
-            <div className="h-full bg-[#17A3A0]" style={{ width: `${(done / total) * 100}%` }} />
+            <div className="h-full bg-[#17A3A0]" style={{ width: `${(done / lessons.length) * 100}%` }} />
           </div>
         )}
       </MessagePage>
@@ -144,7 +147,7 @@ export function Certificate() {
     if (!canvasRef.current) return;
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     doc.addImage(canvasRef.current.toDataURL('image/png'), 'PNG', 0, 0, 297, 210, undefined, 'FAST');
-    doc.save(`${course.titleUz.replace(/[\\/:*?"<>|]/g, '')} - sertifikat.pdf`);
+    doc.save(`${course.name} - sertifikat.pdf`);
     toast.success('Sertifikat yuklab olindi');
   };
 
@@ -154,7 +157,7 @@ export function Certificate() {
       <main className="mx-auto max-w-5xl px-5 py-12">
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div>
-            <h1 className="text-4xl font-extrabold tracking-[-0.03em] md:text-5xl">Tabriklaymiz, {user.name}!</h1>
+            <h1 className="text-4xl font-extrabold tracking-[-0.03em] md:text-5xl">Tabriklaymiz, {certificate.name}!</h1>
             <p className="mt-2 text-lg text-[#56617F]">Kursni yakunladingiz. Sertifikatingiz tayyor.</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-3">
@@ -169,7 +172,7 @@ export function Certificate() {
           width={W * SCALE}
           height={H * SCALE}
           role="img"
-          aria-label={`Sertifikat: ${user.name}, ${course.titleUz}, o'qituvchi ${course.instructor}, ${today}`}
+          aria-label={`Sertifikat: ${certificate.name}, ${course.name}, ${formatDate(certificate.issued_at)}, raqami ${certificate.serial}`}
           className="mt-8 h-auto w-full rounded-lg border border-[#DAE2F0]"
         />
       </main>

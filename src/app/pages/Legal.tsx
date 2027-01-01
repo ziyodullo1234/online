@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Header } from '../components/Header';
 import '../styles/premium.css';
 
-const UPDATED = '2026-yil 31-dekabr';
+const UPDATED = '2027-yil 1-yanvar';
 
 // O'quv markazi aloqa ma'lumotlari. To'ldirsangiz, sahifa oxirida "Bog'lanish" bo'limi chiqadi.
 const CONTACT = {
@@ -49,8 +49,8 @@ const TERMS: Section[] = [
   },
   {
     id: 'sertifikat',
-    title: 'Test va sertifikat',
-    text: ["Sertifikat kursdagi barcha darslarning testidan o'tgan o'quvchiga beriladi. Testni o'zingiz ishlang: boshqa odam ishlagan test uchun berilgan sertifikat bekor qilinishi mumkin."],
+    title: 'Sertifikat',
+    text: ["Sertifikat kursdagi hamma darsni tugatgan o'quvchiga beriladi. Hisobingizdan boshqa odam foydalanib olgan sertifikat bekor qilinishi mumkin."],
   },
   {
     id: 'mumkin-emas',
@@ -77,7 +77,7 @@ const PRIVACY: Section[] = [
     text: ["Faqat o'zingiz yozgan va o'qish davomida paydo bo'lgan ma'lumotlardan foydalanamiz:"],
     list: [
       'ism, email, telefon raqam va parol;',
-      "yozilgan kurslaringiz, tugatgan darslaringiz va test natijalari;",
+      "yozilgan kurslaringiz, tugatgan darslaringiz va sertifikatlaringiz;",
       "aqliy o'yinlardagi rekordlaringiz.",
     ],
   },
@@ -95,29 +95,29 @@ const PRIVACY: Section[] = [
     id: 'saqlash',
     title: 'Qayerda saqlanadi',
     text: [
-      "Hisobingiz, parolingiz, natijalaringiz va rekordlaringiz siz foydalanayotgan brauzer xotirasida saqlanadi. Shuning uchun boshqa telefon yoki kompyuterda ular ko'rinmaydi.",
-      "Umumiy kompyuterda ro'yxatdan o'tmang va boshqa saytlarda ishlatadigan parolingizni bu yerda takrorlamang.",
+      "Hisobingiz, kursga arizalaringiz va o'qish natijalaringiz Supabase xizmatidagi bazamizda saqlanadi, shuning uchun istalgan qurilmadan kira olasiz. Parolingiz u yerda shifrlangan holda turadi, uni biz ham ko'ra olmaymiz. O'yin rekordlari esa faqat siz foydalanayotgan brauzerda saqlanadi.",
+      "Umumiy kompyuterda ishlatgan bo'lsangiz, oxirida hisobdan chiqing. Boshqa saytlarda ishlatadigan parolingizni bu yerda takrorlamang.",
     ],
   },
   {
     id: 'kimga',
     title: 'Kimlarga yuboriladi',
     text: [
-      "Ro'yxatdan o'tganingizda ismingiz, emailingiz va telefon raqamingiz Telegram orqali o'quv markazi xodimlariga yuboriladi. Parol yuborilmaydi.",
+      "Ismingiz, emailingiz, telefon raqamingiz, arizalaringiz va o'qish natijalaringizni o'quv markazi adminlari ko'radi. Parolingizni ko'rmaydi.",
       "Ma'lumotlaringizni sotmaymiz va reklama uchun boshqalarga bermaymiz.",
     ],
   },
   {
     id: 'tashqi',
     title: 'Tashqi xizmatlar',
-    text: ["Sayt shrifti Google serveridan yuklanadi, bunda Google IP manzilingizni ko'radi. YouTube yoki Telegram havolasini ochsangiz, u yerda shu xizmatlarning maxfiylik qoidalari amal qiladi."],
+    text: ["Sayt shrifti Google serveridan yuklanadi, bunda Google IP manzilingizni ko'radi. Dars videolari YouTube orqali ko'rsatiladi, ularga YouTube'ning maxfiylik qoidalari amal qiladi."],
   },
   {
     id: 'ochirish',
     title: "Ma'lumotni o'chirish",
     text: [
-      "Brauzer sozlamalaridan shu saytning ma'lumotlarini tozalasangiz, hisobingiz va natijalaringiz o'sha qurilmadan butunlay o'chadi. Ularni tiklab bo'lmaydi.",
-      "Ro'yxatdan o'tganda markazga yuborilgan ism, email va telefon raqamni o'chirish uchun o'quv markaziga murojaat qiling.",
+      "Brauzer sozlamalaridan shu saytning ma'lumotlarini tozalasangiz, o'yin rekordlaringiz o'chadi va hisobingizga qayta kirishingiz kerak bo'ladi.",
+      "Hisobingiz va undagi hamma ma'lumotni butunlay o'chirish uchun o'quv markaziga murojaat qiling.",
     ],
   },
   {

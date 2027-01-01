@@ -1,11 +1,14 @@
-import { CSSProperties, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { CSSProperties, FormEvent, ReactNode, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { Check, CreditCard, MessageSquare, Phone, Smartphone } from 'lucide-react';
+import { Check, CreditCard, Phone, Smartphone } from 'lucide-react';
 import { Header } from '../components/Header';
 import { MessagePage } from '../components/MessagePage';
-import { courses, formatPrice, getLevelName } from '../components/courseMeta';
+import { formatPrice } from '../components/courseMeta';
+import { Waiting } from '../components/Waiting';
 import { CENTER, makeLayers, starShape } from '../components/rosette';
 import { useAuth } from '../context/AuthContext';
+import { useCatalog } from '../context/CatalogContext';
+import { Enrollment } from '../lib/supabase';
 import { Direction, DIRECTIONS, Logo, PHONE } from './Courses';
 import '../styles/premium.css';
 
@@ -14,11 +17,6 @@ import '../styles/premium.css';
 const CLICK = { serviceId: '', merchantId: '' };
 const PAYME = { merchantId: '' };
 
-// Yangi yozilganlar haqida Telegramga xabar. Register sahifasidagi sozlama bilan bir xil.
-const BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
-const CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID;
-
-const BOOKINGS_KEY = 'lms_bookings';
 const TEL = PHONE.replace(/\s/g, '');
 
 type MethodId = 'click' | 'payme';
@@ -27,25 +25,7 @@ const METHODS = [
   { id: 'payme', name: 'Payme', text: 'Mobil ilova orqali', icon: Smartphone, ready: Boolean(PAYME.merchantId) },
 ] as const;
 
-interface Booking { order: string; course: string; name: string; phone: string; method: string; price: number | null; at: string;
-  /** Xabar o'quv markaziga yetib borgan */
-  sent?: boolean;
-  /** Click yoki Payme sahifasiga o'tkazilgan. To'langan-to'lanmaganini faqat server biladi. */
-  redirected?: boolean;
-}
-
-const readBookings = (): Record<string, Booking> => {
-  try {
-    return JSON.parse(localStorage.getItem(BOOKINGS_KEY) ?? '{}') ?? {};
-  } catch {
-    return {};
-  }
-};
-const saveBooking = (courseId: string, booking: Booking) => {
-  try {
-    localStorage.setItem(BOOKINGS_KEY, JSON.stringify({ ...readBookings(), [courseId]: booking }));
-  } catch { /* saqlab bo'lmasa ham davom etadi */ }
-};
+const METHOD_NAMES: Record<Enrollment['method'], string> = { click: 'Click', payme: 'Payme', free: 'Bepul' };
 
 /** Click yoki Payme to'lov sahifasining manzili */
 const checkoutUrl = (method: MethodId, amount: number, order: string) => {
@@ -57,24 +37,6 @@ const checkoutUrl = (method: MethodId, amount: number, order: string) => {
   // Payme summani tiyinda oladi
   return `https://checkout.paycom.uz/${btoa(`m=${PAYME.merchantId};ac.order_id=${order};a=${amount * 100};c=${back}`)}`;
 };
-
-/** Xabar yetib borgan bo'lsagina true */
-async function notifyTelegram(b: Booking) {
-  if (!BOT_TOKEN || !CHAT_ID) return false;
-  const price = b.price === null ? "e'lon qilinmagan" : formatPrice(b.price);
-  const text = `🎓 Kursga ertaroq yozilish\n\n📚 Kurs: ${b.course}\n👤 Ism: ${b.name}\n📱 Telefon: ${b.phone}\n💳 Usul: ${b.method}\n💰 Narx: ${price}\n🧾 Raqam: ${b.order}\n\nTo'lov hali tasdiqlanmagan.`;
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: CHAT_ID, text }),
-      signal: AbortSignal.timeout(8000),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
 
 const formatPhone = (value: string) => {
   if (!value.startsWith('+998')) return value;
@@ -208,34 +170,37 @@ export function Payment() {
 }
 
 function PaymentForm({ courseId }: { courseId: string }) {
-  const { user, enrollCourse } = useAuth();
+  const { user, ready, book } = useAuth();
+  const catalog = useCatalog();
   const navigate = useNavigate();
-  const [name, setName] = useState(user?.name ?? '');
-  const [phone, setPhone] = useState(user?.phone || '+998 ');
+  // Yozib ulgurmagan bo'lsa, profildagi ism va raqam turadi
+  const [typedName, setName] = useState<string | null>(null);
+  const [typedPhone, setPhone] = useState<string | null>(null);
   const [method, setMethod] = useState<MethodId>('click');
   const [agreed, setAgreed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [booking, setBooking] = useState<Booking | null>(() => readBookings()[courseId] ?? null);
+  const [failures, setFailures] = useState(0);
+  const [editing, setEditing] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const alive = useRef(true);
-
-  useEffect(() => {
-    alive.current = true;
-    return () => { alive.current = false; };
-  }, []);
 
   const direction = DIRECTIONS.find((d) => d.id === courseId);
-  const course = direction ? undefined : courses.find((c) => c.id === courseId);
-  if (!direction && !course) {
+  if (!direction) {
     return <MessagePage title="Kurs topilmadi" text="Havola eskirgan yoki kurs olib tashlangan bo'lishi mumkin." to="/courses" action="Kurslarni ko'rish" />;
   }
+  if (!ready || !catalog.ready) return <Waiting />;
 
-  const title = direction?.name ?? course!.titleUz;
-  const price = direction ? direction.price ?? null : course!.price;
+  const saved = user?.enrollments.find((e) => e.course_id === courseId);
+  const booking = editing ? undefined : saved;
+  const name = typedName ?? saved?.name ?? user?.name ?? '';
+  const phone = typedPhone ?? (saved?.phone || user?.phone || '+998 ');
+  const title = direction.name;
+  const open = catalog.isOpen(courseId);
+  const price = booking && booking.status !== 'pending' ? booking.price : catalog.course(courseId)?.price ?? null;
   const isFree = price === 0;
   const chosen = METHODS.find((m) => m.id === method)!;
-  const canPay = !isFree && price !== null && chosen.ready;
+  const canPay = Boolean(price) && chosen.ready;
+  const payable = Boolean(booking?.price) && METHODS.some((m) => m.id === booking?.method && m.ready);
   const errors = {
     name: name.trim().length < 2 ? 'Ismingizni kiriting' : '',
     phone: isPhone(phone) ? '' : "Raqamni to'liq kiriting, masalan +998 90 123 45 67",
@@ -255,47 +220,41 @@ function PaymentForm({ courseId }: { courseId: string }) {
     }
 
     setProcessing(true);
-    // Tayyor bepul kurs darhol ochiladi
-    if (course && isFree && user) {
-      enrollCourse(course.id);
-      navigate(`/course/${course.id}`);
-      return;
-    }
-
-    const next: Booking = {
-      order: Date.now().toString().slice(-8),
-      course: title,
-      name: name.trim(),
-      phone,
-      method: isFree ? 'bepul' : chosen.name,
-      price,
-      at: new Date().toISOString(),
-    };
-    saveBooking(courseId, next);
-    next.sent = await notifyTelegram(next);
-    next.redirected = canPay;
-    saveBooking(courseId, next);
-    if (canPay) {
-      window.location.assign(checkoutUrl(method, price, next.order));
-      return;
-    }
-    if (!alive.current) return;
-    setBooking(next);
+    const row = await book({ course: courseId, name: name.trim(), phone, method });
     setProcessing(false);
+    if (!row) {
+      setFailures((n) => n + 1);
+      return;
+    }
+    setFailures(0);
+    setEditing(false);
+    // Summa serverdan qaytgan yozuvdan olinadi
+    if (row.status === 'pending' && row.price && chosen.ready) {
+      window.location.assign(checkoutUrl(method, row.price, String(row.order_no)));
+      return;
+    }
+    if (row.status === 'active' && open) {
+      navigate(`/course/${courseId}`);
+      return;
+    }
     window.scrollTo({ top: 0 });
     window.setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 0);
   };
 
-  const smsText = booking && `Assalomu alaykum! ${booking.course} kursiga ertaroq yozildim. Ism: ${booking.name}. Buyurtma: ${booking.order}`;
+  const status = booking && {
+    pending: { title: "So'rovingiz qabul qilindi", text: `${booking.name}, ${booking.phone} raqamingizga qo'ng'iroq qilib, to'lov va dars vaqtini kelishamiz.` },
+    active: { title: open ? 'Kurs siz uchun ochiq' : 'Joyingiz band', text: open ? 'Darslarni istalgan vaqtda, istalgan qurilmadan ko\'rishingiz mumkin.' : 'Kurs ochilishi bilan darslar profilingizda chiqadi.' },
+    rejected: { title: "So'rovingiz tasdiqlanmadi", text: "Sababini bilish uchun qo'ng'iroq qiling yoki ma'lumotingizni tekshirib, qayta yuboring." },
+  }[booking.status];
   const input = 'y-input h-14 w-full rounded-2xl border-2 bg-white px-5 text-lg transition-[border-color,box-shadow] duration-300';
   const tone = (error?: string) => (error ? 'border-[#C2342B]' : 'border-[#A9B6D3] hover:border-[#6F80AB]');
 
-  const theme = { '--room': direction?.room ?? '#2443A8', '--ink': direction?.ink ?? '#FFFFFF' } as CSSProperties;
+  const theme = { '--room': direction.room, '--ink': direction.ink } as CSSProperties;
   const phoneTyped = phone.replace(/\D/g, '').length > 3 ? phone : '';
   const rows: [string, string][] = [
     ['Narxi', price === null ? "Tez orada e'lon qilinadi" : formatPrice(price)],
-    ...(isFree ? [] : [["To'lov", booking?.method ?? chosen.name] as [string, string]]),
-    ...(booking ? [['Buyurtma', booking.order] as [string, string]] : []),
+    ...(isFree ? [] : [["To'lov", booking ? METHOD_NAMES[booking.method] : chosen.name] as [string, string]]),
+    ...(booking ? [['Buyurtma', String(booking.order_no)] as [string, string]] : []),
   ];
 
   return (
@@ -306,9 +265,9 @@ function PaymentForm({ courseId }: { courseId: string }) {
         <div className="mx-auto grid max-w-[1440px] lg:min-h-[calc(100svh-4rem)] lg:grid-cols-[1.1fr_1fr] lg:gap-10 lg:px-10 lg:py-8 xl:gap-16">
           <div className="flex justify-center px-5 pb-12 pt-6 sm:pb-16 sm:pt-10 lg:sticky lg:top-16 lg:min-h-[calc(100svh-8rem)] lg:items-center lg:self-start lg:p-0">
             <Ticket
-              title={title} direction={direction} rows={rows} order={booking?.order} sent={booking?.sent}
-              about={direction?.about ?? getLevelName(course!.level)}
-              status={direction ? 'Tez orada ochiladi' : course!.duration}
+              title={title} direction={direction} rows={rows} order={booking && String(booking.order_no)} sent={Boolean(booking && booking.status !== 'rejected')}
+              about={direction.about}
+              status={open ? 'Kurs ochiq' : 'Tez orada ochiladi'}
               name={(booking?.name ?? name).trim()} phone={booking?.phone ?? phoneTyped}
             />
           </div>
@@ -316,36 +275,38 @@ function PaymentForm({ courseId }: { courseId: string }) {
           <div className="relative flex justify-center rounded-t-[1.75rem] bg-white px-5 pb-14 pt-10 text-[#101B3F] sm:px-10 lg:items-center lg:rounded-[1.75rem] lg:py-12">
             {booking ? (
               <section className="y-swap w-full max-w-[540px]" aria-live="polite">
-                <h1 ref={titleRef} tabIndex={-1} className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em] outline-none">
-                  {booking.sent ? "So'rovingiz yuborildi" : 'Yozilishga bir qadam qoldi'}
-                </h1>
-                <p className="mt-5 text-xl leading-relaxed text-[#56617F] [overflow-wrap:anywhere]">
-                  {booking.sent
-                    ? `${booking.name}, ${booking.phone} raqamingizga qo'ng'iroq qilib, to'lov va dars vaqtini kelishamiz.`
-                    : `${booking.name}, joyingizni tasdiqlash uchun bizga SMS yuboring yoki qo'ng'iroq qiling. To'lovni ham shunda kelishamiz.`}
-                </p>
-                <p className="mt-6 rounded-2xl bg-[#FCE5B2] px-6 py-5 text-lg">
-                  {booking.redirected
-                    ? <><strong>To'lov holati hali tasdiqlanmagan.</strong> Pul yechilgan bo'lsa, qayta to'lamang, bizga qo'ng'iroq qiling.</>
-                    : <><strong>To'lov hali qilinmagan.</strong> Hisobingizdan pul yechilmadi.</>}
-                </p>
-                <div className="mt-8 grid gap-3 sm:grid-cols-2">
-                  <a href={`sms:${TEL}?body=${encodeURIComponent(smsText!)}`} className="y-go flex h-16 items-center justify-center gap-3 rounded-full px-5 text-lg font-bold"><MessageSquare aria-hidden="true" className="h-5 w-5" />SMS yuborish</a>
-                  <a href={`tel:${TEL}`} className="flex h-16 items-center justify-center gap-3 rounded-full bg-[#E3EAF6] px-5 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA]"><Phone aria-hidden="true" className="h-5 w-5" />Qo'ng'iroq qilish</a>
+                <h1 ref={titleRef} tabIndex={-1} className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em] outline-none">{status!.title}</h1>
+                <p className="mt-5 text-xl leading-relaxed text-[#56617F] [overflow-wrap:anywhere]">{status!.text}</p>
+                {booking.status === 'pending' && (
+                  <p className="mt-6 rounded-2xl bg-[#FCE5B2] px-6 py-5 text-lg">
+                    {payable
+                      ? <><strong>To'lov hali tasdiqlanmagan.</strong> Pul yechilgan bo'lsa, qayta to'lamang, bizga qo'ng'iroq qiling.</>
+                      : <><strong>To'lov hali qilinmagan.</strong> Hisobingizdan pul yechilmadi.</>}
+                  </p>
+                )}
+                <div className="mt-8 grid gap-3">
+                  {booking.status === 'active' && open && <Link to={`/course/${courseId}`} className="y-go flex h-16 items-center justify-center rounded-full px-5 text-lg font-bold">Darslarni ko'rish</Link>}
+                  <a href={`tel:${TEL}`} className="flex min-h-16 flex-wrap items-center justify-center gap-x-3 rounded-full bg-[#E3EAF6] px-5 py-2 text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA]"><Phone aria-hidden="true" className="h-5 w-5" />Qo'ng'iroq qilish <span className="whitespace-nowrap font-semibold">{PHONE}</span></a>
                 </div>
-                <p className="mt-5 text-center text-2xl font-extrabold tracking-tight tabular-nums">{PHONE}</p>
                 <div className="mt-7 flex flex-wrap justify-center gap-x-8 gap-y-2 text-lg font-semibold text-[#2443A8]">
-                  <button type="button" onClick={() => { setBooking(null); setSubmitted(false); }} className="min-h-11 text-lg font-semibold underline underline-offset-4">Ma'lumotni o'zgartirish</button>
+                  {booking.status !== 'active' && <button type="button" onClick={() => { setEditing(true); setSubmitted(false); }} className="min-h-11 text-lg font-semibold underline underline-offset-4">{booking.status === 'rejected' ? 'Qayta yuborish' : "Ma'lumotni o'zgartirish"}</button>}
                   <Link to="/courses" className="flex min-h-11 items-center underline underline-offset-4">Boshqa kurslar</Link>
                 </div>
               </section>
             ) : (
             <form onSubmit={handleSubmit} noValidate className="w-full max-w-[540px] space-y-7">
               <div>
-                <h1 className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em]">{direction ? 'Ertaroq yozilish' : isFree ? 'Kursga yozilish' : "Kurs uchun to'lov"}</h1>
-                <p className="mt-3 text-lg text-[#56617F]">{direction ? "Kurs ochilishidan oldin joyingizni band qiling." : "Ma'lumotlaringizni kiriting va to'lov usulini tanlang."}</p>
+                <h1 className="text-[clamp(2.4rem,4vw,3.75rem)] font-extrabold leading-[1.03] tracking-[-0.04em]">{open ? 'Kursga yozilish' : 'Ertaroq yozilish'}</h1>
+                <p className="mt-3 text-lg text-[#56617F]">{!user ? 'Joyingiz yo\'qolmasligi uchun avval hisobingizga kiring.' : open ? "Ma'lumotlaringizni tekshiring va to'lov usulini tanlang." : 'Kurs ochilishidan oldin joyingizni band qiling.'}</p>
               </div>
 
+              {!user ? (
+                <div className="grid gap-3">
+                  <Link to={`/register?next=/payment/${courseId}`} className="y-go flex h-16 items-center justify-center rounded-full text-lg font-bold">Hisob ochish</Link>
+                  <Link to={`/login?next=/payment/${courseId}`} className="flex h-16 items-center justify-center rounded-full bg-[#E3EAF6] text-lg font-bold transition-colors duration-300 hover:bg-[#CBD6EA]">Hisobim bor, kirish</Link>
+                  <p className="mt-3 text-center text-lg text-[#56617F]">Savolingiz bormi? <a href={`tel:${TEL}`} className="whitespace-nowrap font-semibold text-[#2443A8] underline underline-offset-4">{PHONE}</a></p>
+                </div>
+              ) : <>
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 <TextField id="name" label="Ismingiz" error={submitted ? errors.name : ''}>
                   <input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={submitted && !!errors.name} aria-describedby="name-error" className={`${input} ${tone(submitted ? errors.name : '')}`} />
@@ -388,14 +349,12 @@ function PaymentForm({ courseId }: { courseId: string }) {
                 {submitted && errors.agree && <p id="agree-error" role="alert" className="ml-9 mt-1 font-medium text-[#B02A22]">{errors.agree}</p>}
               </div>
 
-              {course && isFree && !user ? (
-                <Link to="/login" className="y-go flex h-16 items-center justify-center rounded-full text-lg font-bold">Hisobga kirib yozilish</Link>
-              ) : (
-                <button type="submit" disabled={processing} className="y-go flex h-16 w-full items-center justify-center gap-3 rounded-full text-xl font-bold">
-                  {processing && <span aria-hidden="true" className="y-star y-wait h-6 w-6" style={{ background: 'var(--ink)' }} />}
-                  {processing ? 'Yuborilmoqda...' : canPay ? `${chosen.name} orqali to'lash` : isFree ? 'Kursga yozilish' : 'Joyni band qilish'}
-                </button>
-              )}
+              {failures > 0 && <p key={failures} role="alert" className="rounded-2xl bg-[#FBE4E1] px-5 py-4 font-medium text-[#8F1F18]">So'rov yuborilmadi. Internetni tekshirib, qayta bosing yoki {PHONE} raqamiga qo'ng'iroq qiling.</p>}
+              <button type="submit" disabled={processing} className="y-go flex h-16 w-full items-center justify-center gap-3 rounded-full text-xl font-bold">
+                {processing && <span aria-hidden="true" className="y-star y-wait h-6 w-6" style={{ background: 'var(--ink)' }} />}
+                {processing ? 'Yuborilmoqda...' : canPay ? `${chosen.name} orqali to'lash` : isFree ? 'Kursga yozilish' : 'Joyni band qilish'}
+              </button>
+              </>}
             </form>
             )}
           </div>

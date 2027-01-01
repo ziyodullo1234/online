@@ -1,13 +1,13 @@
 import { createBrowserRouter } from "react-router";
 import { MessagePage } from "./components/MessagePage";
+import { Waiting } from "./components/Waiting";
 import { Home } from "./pages/Home";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { ForgotPassword } from "./pages/ForgotPassword";
 import { Profile } from "./pages/Profile";
 import { Courses } from "./pages/Courses";
-import { CourseDetail } from "./pages/CourseDetail";
-import { TestPage } from "./pages/TestPage";
+import { CoursePage } from "./pages/CoursePage";
 import { Payment } from "./pages/Payment";
 import { Certificate } from "./pages/Certificate";
 import { Games } from "./pages/Games";
@@ -20,8 +20,9 @@ export const router = createBrowserRouter([
   { path: "/forgot-password", Component: ForgotPassword },
   { path: "/profile", Component: Profile },
   { path: "/courses", Component: Courses },
-  { path: "/course/:courseId", Component: CourseDetail },
-  { path: "/test/:courseId/:lessonId", Component: TestPage },
+  { path: "/course/:courseId", Component: CoursePage },
+  // Admin panel alohida yuklanadi: oddiy o'quvchi uning kodini yuklab olmaydi
+  { path: "/admin", HydrateFallback: Waiting, lazy: async () => ({ Component: (await import("./pages/Admin")).Admin }) },
   { path: "/payment", Component: Payment },
   { path: "/payment/:courseId", Component: Payment },
   { path: "/certificate/:courseId", Component: Certificate },
