@@ -291,12 +291,13 @@ function Lessons({ direction, lessons }: { direction: Direction; lessons: Lesson
 
   const remove = async (lesson: Lesson) => {
     setBusy(true);
-    const { data, error } = await supabase.from('lessons').delete().eq('id', lesson.id).select('id');
-    if (error || !data.length) failed();
+    // Fayl nomi bazadan so'raladi: ekrandagi ro'yxat hali yuklanmagan bo'lsa ham omborda ortiqcha fayl qolmaydi
+    const video = await supabase.from('lesson_videos').select('file_path').eq('lesson_id', lesson.id).maybeSingle();
+    const { data, error } = video.error ? video : await supabase.from('lessons').delete().eq('id', lesson.id).select('id');
+    if (error || !data || (Array.isArray(data) && !data.length)) failed();
     else {
       if (editing?.id === lesson.id) setEditing(null);
-      const path = videos[lesson.id]?.file_path;
-      if (path) await removeVideo(path);
+      if (video.data?.file_path) await removeVideo(video.data.file_path);
       await reload();
       toast.success("Dars o'chirildi");
     }
