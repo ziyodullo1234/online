@@ -1,10 +1,11 @@
-import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, CSSProperties, FormEvent, MouseEvent, ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import confetti from 'canvas-confetti';
 import {
-  ArrowLeft, Atom, BookOpen, Brain, Calculator, Check, Code, Globe, Heart, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
-  LucideIcon, MousePointerClick, Music, Palette, Rocket, Shuffle, Target, Trophy, X, Zap,
+  ArrowLeft, Atom, BookOpen, Brain, Calculator, Check, Code, Delete, Globe, Heart, Keyboard, LayoutGrid, Lightbulb, ListOrdered,
+  LucideIcon, MousePointerClick, Music, Palette, Rocket, Shuffle, Target, Trophy, Volume2, VolumeX, X, Zap,
 } from 'lucide-react';
+import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
 import '../styles/premium.css';
 
@@ -23,11 +24,11 @@ const tiles = (fill: string, hole: string) => {
 
 const gameStyles = `
 .g-big-star { clip-path: ${STAR}; background: #F4B942; }
-.g-button { height: 56px; padding: 0 32px; border-radius: 999px; background: #2443A8; color: #fff; font-size: 18px; font-weight: 700; transition: background-color .3s ease, transform .3s ${EASE}, opacity .3s ease; }
-.g-button:hover:not(:disabled) { background: #14235C; }
+.g-button { height: 56px; padding: 0 32px; border-radius: 999px; background: var(--deep); color: var(--on-deep); font-size: 18px; font-weight: 700; transition: background-color .3s ease, transform .3s ${EASE}, opacity .3s ease; }
+.g-button:hover:not(:disabled) { transform: scale(1.04); }
 .g-button:active:not(:disabled) { transform: scale(.96); }
 .g-button:disabled { opacity: .45; }
-.g-link { min-height: 44px; font-weight: 600; color: #2443A8; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.g-link { min-height: 44px; font-weight: 600; color: #101B3F; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .g-input { height: 56px; border-radius: 14px; border: 2px solid #8C99B8; background: #fff; text-align: center; font-size: 22px; font-weight: 700; color: #101B3F; }
 .g-pad { touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background-color .15s ease, transform .25s ${EASE}; }
 .g-pad:active { transform: scale(.985); }
@@ -37,7 +38,32 @@ const gameStyles = `
 .g-face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
 .g-face.is-front { transform: rotateY(180deg); }
 .g-timebar { transform-origin: left; animation: g-drain linear forwards; }
-.g-caret { box-shadow: -2px 0 0 #2443A8; }
+.g-caret { box-shadow: -3px 0 0 var(--deep); }
+.g-board { background: color-mix(in srgb, var(--room) 9%, #fff); }
+.g-star { clip-path: ${STAR}; }
+.g-key { display: flex; align-items: center; justify-content: center; flex: 1 1 0; max-width: 58px; height: clamp(38px, 5.6svh, 54px); border-radius: 12px; background: #fff; color: #56617F; font-size: 18px; font-weight: 700; transition: background-color .15s ease, color .15s ease, transform .25s ${EASE}; }
+.g-key.is-next { background: var(--deep); color: var(--on-deep); transform: translateY(-4px); }
+.g-num { height: clamp(50px, 7.6svh, 70px); border-radius: 18px; background: #fff; color: #101B3F; font-size: 26px; font-weight: 800; }
+@media (hover: hover) { .g-num:hover:not(:disabled) { background: color-mix(in srgb, var(--room) 30%, #fff); } }
+.g-num.is-go { background: var(--deep); color: var(--on-deep); }
+.g-num:disabled { opacity: .45; }
+.g-cell { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; clip-path: ${STAR}; background: var(--deep); color: #fff; font-size: clamp(11px, 1.5svh, 16px); font-weight: 700; font-variant-numeric: tabular-nums; transition: background-color .45s ease, color .45s ease, transform .6s ${EASE}; }
+@media (hover: hover) { .g-cell.is-in:hover { background: #101B3F; transform: scale(1.3); } }
+.g-cell.is-out { background: color-mix(in srgb, var(--room) 16%, #fff); color: #56617F; transform: scale(.8); }
+.g-cell.is-tried { background: #F4B942; color: #101B3F; transform: none; }
+.g-cell.is-found { position: relative; z-index: 1; background: #17A3A0; color: #0A1236; transform: scale(2.4) rotate(45deg); }
+.g-cell.is-found > span { transform: rotate(-45deg); }
+.g-slot { display: flex; align-items: center; justify-content: center; flex: 1 1 0; min-width: 0; max-width: 66px; aspect-ratio: .84; border-radius: 22%; border: 2px solid color-mix(in srgb, var(--room) 45%, #fff); font-weight: 800; font-size: clamp(16px, 5cqw, 34px); color: #101B3F; }
+.g-slot.is-full { border-color: transparent; background: #fff; }
+.g-slot.is-right { background: #17A3A0; color: #0A1236; border-color: transparent; }
+.g-slot.is-wrong { background: #FBDAD7; color: #8C1D18; border-color: transparent; }
+.g-deck { position: relative; width: 100%; max-width: 620px; height: clamp(230px, 38svh, 360px); }
+.g-sheet { position: absolute; inset: 0; border-radius: 1.75rem; }
+.g-sheet.is-yes { transform: translateX(-14px) rotate(-3deg); }
+.g-sheet.is-no { transform: translateX(14px) rotate(3deg); }
+.g-sheet.is-top { transition: transform .5s ${EASE}, background-color .3s ease, color .3s ease; }
+.g-hitter { transition: transform .45s ${EASE}; }
+.g-sound { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; }
 
 @media (prefers-reduced-motion: no-preference) {
   .g-rise { animation: g-rise .8s ${EASE} backwards; }
@@ -45,11 +71,22 @@ const gameStyles = `
   .g-shake { animation: g-shake .4s ease; }
   .g-spin-in { animation: g-spin-in 1.1s ${EASE} backwards; }
   .g-spark { animation: g-spark .7s ease-out forwards; }
+  .g-turn { animation: g-turn 60s linear infinite; }
+  .g-turn.is-quick { animation-duration: 9s; }
+  .g-letter { animation: g-letter .35s ${EASE}; }
+  .g-dealt { animation: g-dealt .6s ${EASE}; }
+  .g-burst { animation: g-burst 1.2s ${EASE} backwards; }
+  .g-right { animation: g-right .5s ${EASE}; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .g-card-inner, .g-pad, .g-button { transition: none; }
+  .g-card-inner, .g-pad, .g-button, .g-key, .g-cell, .g-sheet.is-top, .g-hitter { transition: none; }
   .g-spark { display: none; }
 }
+@keyframes g-turn { to { transform: rotate(360deg); } }
+@keyframes g-letter { from { transform: translateY(40%) scale(.6); opacity: 0; } }
+@keyframes g-dealt { from { transform: translateY(46px) scale(.92); opacity: 0; } }
+@keyframes g-burst { from { transform: scale(.3) rotate(-90deg); opacity: 0; } }
+@keyframes g-right { 45% { transform: scale(1.1); } }
 @keyframes g-drain { to { transform: scaleX(0); } }
 @keyframes g-rise { from { opacity: 0; transform: translateY(26px); } }
 @keyframes g-pop { from { transform: scale(.8); opacity: .3; } }
@@ -63,6 +100,46 @@ const gameStyles = `
 /** Yangi rekord bo'lsa true qaytaradi */
 export type Save = (score: number) => boolean;
 export interface PlayProps { save: Save }
+
+/** Ochiq o'yin: natija sahifasi rekord bilan solishtiradi */
+const Current = createContext<{ game: Game | null; best: number }>({ game: null, best: 0 });
+
+// ---------- Ovoz ----------
+
+const SOUND_KEY = 'oyin-ovozi';
+const readSound = () => { try { return localStorage.getItem(SOUND_KEY) !== 'yoq'; } catch { return true; } };
+let soundOn = readSound();
+let audio: AudioContext | null = null;
+
+/** Fayl yuklanmaydi: qisqa notalar brauzerning o'zida hosil bo'ladi */
+function play(notes: number[], length = 0.14, gap = 0.08) {
+  if (!soundOn) return;
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') void audio.resume();
+    const context = audio;
+    notes.forEach((frequency, i) => {
+      const at = context.currentTime + i * gap;
+      const tone = context.createOscillator();
+      const volume = context.createGain();
+      tone.type = 'triangle';
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(0.0001, at);
+      volume.gain.exponentialRampToValueAtTime(0.16, at + 0.012);
+      volume.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      tone.connect(volume).connect(context.destination);
+      tone.start(at);
+      tone.stop(at + length + 0.03);
+    });
+  } catch { /* ovozsiz ham o'ynaladi */ }
+}
+const sound = {
+  tap: () => play([420], 0.07),
+  right: () => play([660, 880]),
+  wrong: () => play([220, 165], 0.2, 0.1),
+  end: () => play([523, 392], 0.22, 0.12),
+  record: () => play([523, 659, 784, 1047], 0.26, 0.1),
+};
 
 const random = (max: number) => Math.floor(Math.random() * max);
 const shuffle = <T,>(list: readonly T[]) => {
@@ -79,6 +156,27 @@ const pickOther = <T,>(list: readonly T[], previous?: T) => {
   return rest[random(rest.length)];
 };
 const normalize = (value: string) => value.replace(/[ʻʼ‘’`´]/g, "'");
+
+/** Klaviatura butun sahifada ishlaydi, lekin tugma ustidagi Enter va bo'sh joyga tegmaydi */
+function useKeys(onKey: (key: string) => boolean | void) {
+  const handler = useRef(onKey);
+  handler.current = onKey;
+  useEffect(() => {
+    const listen = (e: globalThis.KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea')) return;
+      if ((e.key === 'Enter' || e.key === ' ') && target.closest('button, a')) return;
+      if (handler.current(e.key)) e.preventDefault();
+    };
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+}
+/** Sichqoncha bilan bosilgan tugma fokusni olmaydi: keyingi Enter shu tugmani qayta bosib yubormaydi */
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+/** Ekranda klaviatura ochib yubormaslik uchun: faqat sichqonchali qurilmada fokus beriladi */
+const hasMouse = () => window.matchMedia('(pointer: fine)').matches;
 
 /** O'yin almashtirilganda o'zi tozalanadigan setTimeout */
 function useTimers() {
@@ -97,8 +195,8 @@ function useCountdown(seconds: number, running: boolean, onEnd: () => void, roun
   const end = useRef(onEnd);
   end.current = onEnd;
   useEffect(() => {
-    setLeft(seconds);
     if (!running) return;
+    setLeft(seconds);
     const until = performance.now() + seconds * 1000;
     const id = window.setInterval(() => {
       const next = Math.max(0, Math.ceil((until - performance.now()) / 1000));
@@ -136,14 +234,21 @@ const Body = ({ children, className = '' }: { children: ReactNode; className?: s
   <div className={`flex w-full flex-1 flex-col items-center justify-center py-5 text-center ${className}`}>{children}</div>
 );
 
+/** O'yin nomidan chiqqan naqsh */
+function Pattern({ className = '', depth = 8 }: { className?: string; depth?: number }) {
+  const { game } = useContext(Current);
+  return <CourseRosette name={game?.name ?? ''} className={className} depth={depth} />;
+}
+
 function Intro({ icon: Icon, onStart, children }: { icon: LucideIcon; onStart: () => void; children: ReactNode }) {
   return (
     <Body>
-      <span aria-hidden="true" className="relative flex h-40 w-40 items-center justify-center text-[color:var(--ink)] lg:h-52 lg:w-52">
-        <span className="g-big-star g-spin-in absolute inset-0" style={{ background: 'var(--room)' }} />
-        <Icon className="relative h-[38%] w-[38%]" strokeWidth={1.6} />
+      <span aria-hidden="true" className="relative flex aspect-square w-[min(74vw,40svh)] max-w-[400px] items-center justify-center text-[color:var(--on-deep)]">
+        <span className="g-burst absolute inset-0 text-[color:var(--deep)]"><Pattern className="g-turn h-full w-full" /></span>
+        <span className="g-big-star g-spin-in absolute inset-[26%]" style={{ background: 'var(--deep)' }} />
+        <Icon className="relative h-[19%] w-[19%]" strokeWidth={1.6} />
       </span>
-      <p className="mb-8 mt-7 max-w-md text-balance text-xl leading-relaxed text-[#56617F]">{children}</p>
+      <p className="mb-7 mt-5 max-w-md text-balance text-xl leading-relaxed text-[#56617F]">{children}</p>
       <button type="button" onClick={onStart} className="g-button">O'yinni boshlash</button>
     </Body>
   );
@@ -154,9 +259,13 @@ function Result({ value, unit, record, children, onAgain }: { value: number; uni
   // Tez bosayotgan odam natijani ko'rmay qayta boshlab yubormasin
   const [ready, setReady] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const { game, best } = useContext(Current);
+  const gap = Math.abs(best - value);
 
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
+    if (record) sound.record();
+    else sound.end();
     if (record) confetti({ particleCount: 110, spread: 75, origin: { y: 0.55 }, colors: ['#F4B942', '#17A3A0', '#3158CC', '#D6453D'], disableForReducedMotion: true });
     const timer = window.setTimeout(() => setReady(true), 800);
     let frame = 0;
@@ -175,27 +284,29 @@ function Result({ value, unit, record, children, onAgain }: { value: number; uni
 
   return (
     <Body>
-      <div className="relative flex h-52 w-52 items-center justify-center text-[#101B3F]">
-        <span aria-hidden="true" className="g-big-star g-spin-in absolute inset-0" />
+      <div className="relative flex aspect-square w-[min(82vw,44svh)] max-w-[440px] items-center justify-center text-[#101B3F]">
+        <span aria-hidden="true" className="g-burst absolute inset-0 text-[color:var(--deep)]"><Pattern className="g-turn h-full w-full" /></span>
+        <span aria-hidden="true" className="g-big-star g-spin-in absolute inset-[21%]" />
         <span className="relative" aria-hidden="true">
-          <span className="block text-6xl font-extrabold leading-none tracking-tight tabular-nums">{shown}</span>
+          <span className="block text-[clamp(2.75rem,8svh,4.5rem)] font-extrabold leading-none tracking-tight tabular-nums">{shown}</span>
           <span className="mt-1 block font-semibold">{unit}</span>
         </span>
         <span className="sr-only">{value} {unit}</span>
       </div>
-      <h3 ref={titleRef} tabIndex={-1} className="mt-6 text-3xl font-extrabold tracking-tight outline-none">{record ? 'Yangi rekord!' : "O'yin tugadi"}</h3>
+      <h3 ref={titleRef} tabIndex={-1} className="mt-3 text-4xl font-extrabold tracking-tight outline-none lg:text-5xl">{record ? 'Yangi rekord!' : "O'yin tugadi"}</h3>
       {children && <p className="mt-2 max-w-md text-lg text-[#56617F]">{children}</p>}
-      <button type="button" disabled={!ready} onClick={onAgain} className="g-button mt-7">Yana o'ynash</button>
+      {!record && best > 0 && game && <p className="mt-1 text-lg font-semibold">{gap === 0 ? 'Rekordingizni takrorladingiz.' : `Rekordingizgacha ${gap} ${game.unit} qoldi.`}</p>}
+      <button type="button" disabled={!ready} onClick={onAgain} className="g-button mt-6">Yana o'ynash</button>
     </Body>
   );
 }
 
 /** Javoblar yo'li: har bir savol bitta yulduzcha */
-function Trail({ total, results }: { total: number; results: boolean[] }) {
+function Trail({ total, results, label }: { total: number; results: boolean[]; label?: string }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="img" aria-label={`${total} ta savoldan ${results.length} tasi o'tdi, ${results.filter(Boolean).length} ta to'g'ri`}>
+    <div className="flex flex-wrap gap-1 sm:gap-1.5" role="img" aria-label={label ?? `${total} ta savoldan ${results.length} tasi o'tdi, ${results.filter(Boolean).length} ta to'g'ri`}>
       {Array.from({ length: total }, (_, i) => (
-        <span key={`${i}-${i < results.length}`} className={`h-5 w-5 ${i < results.length ? 'g-pop' : ''}`} style={{ clipPath: STAR, background: i >= results.length ? '#CBD6EA' : results[i] ? '#17A3A0' : '#D6453D' }} />
+        <span key={`${i}-${i < results.length}`} className={`h-4 w-4 sm:h-5 sm:w-5 ${i < results.length ? 'g-pop' : ''}`} style={{ clipPath: STAR, background: i >= results.length ? '#CBD6EA' : results[i] ? '#17A3A0' : '#D6453D' }} />
       ))}
     </div>
   );
@@ -211,18 +322,40 @@ const TYPING_TEXTS = [
   "Dasturlashni o'rganish uchun sabr-toqat va doimiy amaliyot zarur.",
 ];
 
+const KEY_ROWS = ["qwertyuiop", "asdfghjkl'", 'zxcvbnm,.-'];
+
+/** Keyingi bosiladigan tugmani ko'rsatadi. Telefonda o'z klaviaturasi bor, shuning uchun u yerda chiqmaydi. */
+function KeyboardMap({ next }: { next: string }) {
+  const key = next.toLowerCase();
+  const big = key !== next;
+  return (
+    <div aria-hidden="true" className="mt-8 hidden w-full max-w-[680px] flex-col items-center gap-2 lg:flex">
+      {KEY_ROWS.map((row, i) => (
+        <div key={row} className="flex w-full justify-center gap-2">
+          {i === 2 && <span className={`g-key max-w-none! grow-[1.6]! ${big ? 'is-next' : ''}`}>Shift</span>}
+          {[...row].map((char) => <span key={char} className={`g-key ${char === key ? 'is-next' : ''}`}>{char}</span>)}
+        </div>
+      ))}
+      <span className={`g-key w-1/2 max-w-none! flex-none! ${next === ' ' ? 'is-next' : ''}`} />
+    </div>
+  );
+}
+
 function TypingTest({ save }: PlayProps) {
   const [phase, setPhase] = useState<'intro' | 'play' | 'done'>('intro');
   const [text, setText] = useState(() => pickOther(TYPING_TEXTS));
   const [typed, setTyped] = useState('');
   const [result, setResult] = useState({ wpm: 0, accuracy: 0, record: false });
   const startedAt = useRef(0);
+  const countWords = (value: string) => {
+    const target = text.split(' ');
+    return value.trim().split(/\s+/).filter((word, i) => word === target[i]).length;
+  };
   const running = phase === 'play' && typed.length > 0;
 
   const finish = (value: string) => {
     const minutes = Math.max(1, performance.now() - startedAt.current) / 60000;
-    const target = text.split(' ');
-    const words = value.trim().split(/\s+/).filter((word, i) => word === target[i]).length;
+    const words = countWords(value);
     const correct = [...value].filter((char, i) => char === text[i]).length;
     const wpm = Math.round(words / minutes);
     setResult({ wpm, accuracy: value ? Math.round((correct / value.length) * 100) : 0, record: save(wpm) });
@@ -247,7 +380,7 @@ function TypingTest({ save }: PlayProps) {
 
   return (
     <>
-      <Hud time={{ left, total: 30, running }}>{running ? '' : 'Yozishni boshlang'}</Hud>
+      <Hud time={{ left: running ? left : 30, total: 30, running }}>{running ? <><span className="text-2xl font-extrabold tabular-nums text-[#101B3F]">{countWords(typed)}</span> ta so'z to'g'ri</> : 'Yozishni boshlang'}</Hud>
       <Body>
         <div className="relative w-full rounded-2xl p-3 text-left focus-within:ring-2 focus-within:ring-[#8C99B8]">
           <p aria-hidden="true" className="text-[clamp(1.5rem,2.7vw,2.25rem)] font-semibold leading-[1.6]">
@@ -272,6 +405,7 @@ function TypingTest({ save }: PlayProps) {
             className="absolute inset-0 h-full w-full cursor-text resize-none text-base opacity-0"
           />
         </div>
+        <KeyboardMap next={text[typed.length] ?? ''} />
       </Body>
     </>
   );
@@ -293,40 +427,62 @@ function MathQuiz({ save }: PlayProps) {
   const [results, setResults] = useState<boolean[]>([]);
   const [answer, setAnswer] = useState('');
   const [record, setRecord] = useState(false);
-  const index = results.length;
+  // Javobdan keyin to'g'ri natija bir lahza ko'rinib turadi
+  const [checked, setChecked] = useState<boolean | null>(null);
+  const { after, clear } = useTimers();
+  const index = results.length - (checked === null ? 0 : 1);
   const score = results.filter(Boolean).length * 10;
 
   const next = (correct: boolean) => {
     const all = [...results, correct];
     setResults(all);
-    setAnswer('');
-    if (all.length === sums.length) {
-      setRecord(save(all.filter(Boolean).length * 10));
-      setPhase('done');
-    }
+    setChecked(correct);
+    if (correct) sound.right();
+    else sound.wrong();
+    after(correct ? 650 : 1300, () => {
+      setChecked(null);
+      setAnswer('');
+      if (all.length === sums.length) {
+        setRecord(save(all.filter(Boolean).length * 10));
+        setPhase('done');
+      }
+    });
   };
-  const left = useCountdown(15, phase === 'play', () => next(false), index);
-  const start = () => { setSums(makeSums()); setResults([]); setAnswer(''); setPhase('play'); };
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (answer.trim()) next(Number(answer) === sums[index].answer);
+  const left = useCountdown(15, phase === 'play' && checked === null, () => next(false), index);
+  const start = () => { clear(); setSums(makeSums()); setResults([]); setAnswer(''); setChecked(null); setPhase('play'); };
+  const press = (key: string) => {
+    if (phase !== 'play' || checked !== null) return false;
+    if (/^\d$/.test(key)) { setAnswer((a) => (a + key).slice(0, 4)); sound.tap(); }
+    else if (key === 'Backspace') setAnswer((a) => a.slice(0, -1));
+    else if (key === 'Enter') { if (answer) next(Number(answer) === sums[index].answer); }
+    else return false;
+    return true;
   };
+  useKeys(press);
 
-  if (phase === 'intro') return <Intro icon={Calculator} onStart={start}>Javobni yozib, Enter tugmasini bosing. Vaqt tugasa, keyingi savolga o'tiladi.</Intro>;
+  if (phase === 'intro') return <Intro icon={Calculator} onStart={start}>Javobni tugmalar yoki klaviatura bilan yozing. Vaqt tugasa, keyingi savolga o'tiladi.</Intro>;
   if (phase === 'done') {
     const grade = score >= 80 ? "A'lo natija" : score >= 60 ? 'Yaxshi natija' : score >= 40 ? 'Qoniqarli natija' : "Mashq qilsangiz, tezlashasiz";
     return <Result value={score} unit="ball" record={record} onAgain={start}>{grade}: 10 ta savoldan {score / 10} tasi to'g'ri.</Result>;
   }
   return (
     <>
-      <Hud time={{ left, total: 15, running: true, round: index }}><Trail total={10} results={results} /></Hud>
+      <Hud time={{ left, total: 15, running: checked === null, round: index }}><Trail total={10} results={results} /></Hud>
       <Body>
-        <p key={index} className="g-rise text-[clamp(3.5rem,9vw,7rem)] font-extrabold leading-none tracking-tight tabular-nums" aria-live="polite">{sums[index].text}</p>
-        <form onSubmit={submit} className="mt-10 flex gap-3">
-          <input autoFocus inputMode="numeric" autoComplete="off" aria-label="Javob" value={answer} onChange={(e) => setAnswer(e.target.value.replace(/\D/g, '').slice(0, 4))} className="g-input w-32" />
-          <button type="submit" disabled={!answer} className="g-button">Javob berish</button>
-        </form>
-        <button type="button" onClick={() => next(false)} className="g-link mt-3">O'tkazib yuborish</button>
+        <p key={index} className="g-rise text-[clamp(3.25rem,9vw,7rem)] font-extrabold leading-none tracking-[-0.05em] tabular-nums" aria-live="polite">{sums[index].text}</p>
+        <p
+          aria-label={answer ? `Javobingiz: ${answer}` : 'Javob kutilmoqda'}
+          className={`mt-4 flex h-20 min-w-40 items-center justify-center rounded-full px-10 text-5xl font-extrabold tabular-nums ${checked === null ? 'bg-white' : checked ? 'g-right bg-[#17A3A0] text-[#0A1236]' : 'g-shake bg-[#FBDAD7] text-[#8C1D18]'}`}
+        >
+          {checked === null ? answer || <span className="text-[#6B7591]">?</span> : sums[index].answer}
+        </p>
+        <div onMouseDown={keepFocus} className="mt-6 grid w-full max-w-[380px] grid-cols-3 gap-2.5">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => <button key={n} type="button" onClick={() => press(n)} className="g-pad g-num">{n}</button>)}
+          <button type="button" aria-label="Oxirgi raqamni o'chirish" disabled={!answer} onClick={() => press('Backspace')} className="g-pad g-num flex items-center justify-center"><Delete className="h-7 w-7" /></button>
+          <button type="button" onClick={() => press('0')} className="g-pad g-num">0</button>
+          <button type="button" aria-label="Javob berish" disabled={!answer} onClick={() => press('Enter')} className="g-pad g-num is-go flex items-center justify-center"><Check className="h-8 w-8" strokeWidth={3} /></button>
+        </div>
+        <button type="button" disabled={checked !== null} onMouseDown={keepFocus} onClick={() => next(false)} className="g-link mt-3">O'tkazib yuborish</button>
       </Body>
     </>
   );
@@ -335,14 +491,14 @@ function MathQuiz({ save }: PlayProps) {
 // ---------- 3. Xotira ----------
 
 const MEMORY_ITEMS: { name: string; icon: LucideIcon; bg: string }[] = [
-  { name: 'Raketa', icon: Rocket, bg: '#FCE5B2' },
-  { name: 'Atom', icon: Atom, bg: '#C9EDEB' },
-  { name: 'Kitob', icon: BookOpen, bg: '#D3E0FB' },
-  { name: 'Kod', icon: Code, bg: '#E4DAF8' },
-  { name: 'Globus', icon: Globe, bg: '#D2EBCB' },
-  { name: 'Lampochka', icon: Lightbulb, bg: '#FFF0A8' },
-  { name: 'Nota', icon: Music, bg: '#FBD5E3' },
-  { name: 'Kubok', icon: Trophy, bg: '#FFD9BF' },
+  { name: 'Raketa', icon: Rocket, bg: '#F4B942' },
+  { name: 'Atom', icon: Atom, bg: '#43D6D1' },
+  { name: 'Kitob', icon: BookOpen, bg: '#8FB0FF' },
+  { name: 'Kod', icon: Code, bg: '#B99AF5' },
+  { name: 'Globus', icon: Globe, bg: '#7EDB8F' },
+  { name: 'Lampochka', icon: Lightbulb, bg: '#FFE05C' },
+  { name: 'Nota', icon: Music, bg: '#FF9CC0' },
+  { name: 'Kubok', icon: Trophy, bg: '#FF9A6B' },
 ];
 const deal = () => shuffle([...MEMORY_ITEMS.keys(), ...MEMORY_ITEMS.keys()]);
 
@@ -372,10 +528,12 @@ function MemoryGame({ save }: PlayProps) {
     const total = moves + 1;
     setMoves(total);
     if (deck[now[0]] !== deck[now[1]]) {
+      sound.tap();
       after(850, () => setOpen([]));
       return;
     }
     const all = [...matched, deck[i]];
+    sound.right();
     setMatched(all);
     setOpen([]);
     if (all.length === MEMORY_ITEMS.length) after(900, () => setDone({ record: save(total) }));
@@ -384,9 +542,9 @@ function MemoryGame({ save }: PlayProps) {
   if (done) return <Result value={moves} unit="harakat" record={done.record} onAgain={start}>Barcha 8 ta juftlikni topdingiz.</Result>;
   return (
     <>
-      <Hud>{matched.length} / 8 juftlik, {moves} ta harakat</Hud>
+      <Hud><span className="flex flex-wrap items-center gap-x-4 gap-y-1"><Trail total={8} results={matched.map(() => true)} label={`8 ta juftlikdan ${matched.length} tasi topildi`} />{moves} ta harakat</span></Hud>
       <Body>
-        <div key={round} className="grid w-full max-w-[380px] grid-cols-4 gap-2.5 sm:gap-3">
+        <div key={round} className="grid w-full max-w-[min(600px,62svh)] grid-cols-4 gap-2.5 sm:gap-3.5">
           {deck.map((id, i) => {
             const item = MEMORY_ITEMS[id];
             const found = matched.includes(id);
@@ -396,7 +554,7 @@ function MemoryGame({ save }: PlayProps) {
                 <span className="g-card-inner">
                   <span className="g-face bg-[#14235C]" style={{ backgroundImage: tiles('#2443A8', '#14235C'), backgroundSize: '100% 100%' }} />
                   <span className="g-face is-front" style={{ background: item.bg }}>
-                    <item.icon className={`h-9 w-9 text-[#14235C] sm:h-11 sm:w-11 ${found ? 'g-pop' : ''}`} strokeWidth={1.75} />
+                    <item.icon className={`h-1/2 w-1/2 text-[#14235C] ${found ? 'g-pop' : ''}`} strokeWidth={1.75} />
                   </span>
                 </span>
               </button>
@@ -433,31 +591,36 @@ function ReactionGame({ save }: PlayProps) {
   const press = () => {
     if (phase === 'ready') {
       const ms = Math.max(1, Math.round(performance.now() - shownAt.current));
+      sound.right();
       setResult({ ms, record: save(ms) });
       setPhase('done');
     } else if (phase === 'waiting') {
       clear();
+      sound.wrong();
       setPhase('early');
     } else start();
   };
 
   if (phase === 'done') return <Result value={result.ms} unit="millisekund" record={result.record} onAgain={start} />;
   const look = {
-    idle: ['bg-[#E3EAF6] text-[#101B3F]', 'Boshlash uchun bosing', "Keyin maydon yashil bo'lishini kuting"],
-    waiting: ['bg-[#F4B942] text-[#101B3F]', 'Kuting', "Yashil bo'lishi bilan bosing"],
-    ready: ['bg-[#0B7F55] text-white', 'Bosing!', ''],
-    early: ['bg-[#FBDAD7] text-[#7D1610]', 'Shoshildingiz', "Yashil rangni kutish kerak edi. Qayta urinish uchun bosing"],
+    idle: ['text-[#101B3F] [--tone:var(--room)]', 'Boshlash uchun bosing', "Keyin maydon yashil bo'lishini kuting"],
+    waiting: ['[--tone:#fff] bg-[#F4B942] text-[#101B3F]', 'Kuting', "Yashil bo'lishi bilan bosing"],
+    ready: ['[--tone:#0A1236] bg-[#0B7F55] text-white', 'Bosing!', ''],
+    early: ['[--tone:#fff] bg-[#FBDAD7] text-[#7D1610]', 'Shoshildingiz', "Yashil rangni kutish kerak edi. Qayta urinish uchun bosing"],
   }[phase];
   return (
     <button
       type="button"
       onPointerDown={(e) => { if (e.button === 0) press(); }}
       onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); press(); } }}
-      className={`g-pad flex w-full flex-1 flex-col items-center justify-center rounded-2xl px-6 ${look[0]}`}
+      className={`g-pad absolute inset-0 flex flex-col items-center justify-center overflow-hidden rounded-[inherit] px-6 ${look[0]}`}
     >
-      <span aria-live="assertive">
-        <span key={phase} className={`block text-[clamp(2.25rem,6vw,4.5rem)] font-extrabold leading-tight tracking-tight ${phase === 'early' ? 'g-shake' : ''}`}>{look[1]}</span>
-        <span className="mt-2 block text-lg">{look[2]}</span>
+      <span aria-hidden="true" className={`absolute left-1/2 top-1/2 text-[color:var(--tone)] aspect-square w-[min(150vw,118svh)] -translate-x-1/2 -translate-y-1/2 lg:w-[min(64vw,118svh)] ${phase === 'ready' ? 'g-burst' : ''}`}>
+        <Pattern className={`g-turn h-full w-full ${phase === 'waiting' ? 'is-quick' : ''}`} />
+      </span>
+      <span aria-live="assertive" className="relative">
+        <span key={phase} className={`block text-[clamp(2.75rem,8vw,6.5rem)] font-extrabold leading-none tracking-[-0.05em] ${phase === 'early' ? 'g-shake' : ''}`}>{look[1]}</span>
+        <span className="mx-auto mt-4 block max-w-md text-xl font-semibold">{look[2]}</span>
       </span>
     </button>
   );
@@ -471,20 +634,25 @@ function GuessGame({ save }: PlayProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState<{ record: boolean } | null>(null);
+  const { after, clear } = useTimers();
+  const found = guesses.includes(secret);
   const low = Math.max(1, ...guesses.filter((g) => g < secret).map((g) => g + 1));
   const high = Math.min(100, ...guesses.filter((g) => g > secret).map((g) => g - 1));
   const last = guesses[guesses.length - 1];
 
-  const start = () => { setSecret(random(100) + 1); setGuesses([]); setValue(''); setError(''); setDone(null); };
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const guess = Number(value);
-    if (!value || guess < 1 || guess > 100) { setError('1 dan 100 gacha son yozing.'); return; }
+  const start = () => { clear(); setSecret(random(100) + 1); setGuesses([]); setValue(''); setError(''); setDone(null); };
+  const submit = (e: FormEvent) => { e.preventDefault(); take(Number(value)); };
+  const take = (guess: number) => {
+    if (found) return;
+    if (!guess || guess < 1 || guess > 100) { setError('1 dan 100 gacha son yozing.'); return; }
     const all = [...guesses, guess];
     setGuesses(all);
     setValue('');
     setError('');
-    if (guess === secret) setDone({ record: save(all.length) });
+    if (guess === secret) {
+      sound.right();
+      after(1300, () => setDone({ record: save(all.length) }));
+    } else sound.tap();
   };
 
   if (done) return <Result value={guesses.length} unit="urinish" record={done.record} onAgain={start}>Yashiringan son {secret} edi.</Result>;
@@ -493,19 +661,21 @@ function GuessGame({ save }: PlayProps) {
       <Hud>{guesses.length} ta urinish</Hud>
       <Body>
         <p key={guesses.length} className="g-pop text-[clamp(2.25rem,5vw,3.75rem)] font-extrabold leading-tight tracking-tight" aria-live="polite">
-          {last === undefined ? 'Son yashirildi' : last < secret ? `${last} dan katta` : `${last} dan kichik`}
+          {last === undefined ? 'Son yashirildi' : found ? `Topdingiz: ${secret}` : last < secret ? `${last} dan katta` : `${last} dan kichik`}
         </p>
-        <div className="mt-10 w-full max-w-xl" aria-hidden="true">
-          <div className="relative h-5 overflow-hidden rounded-full bg-[#E3EAF6]">
-            <span className="absolute inset-y-0 left-0 w-full origin-left bg-[#17A3A0]" style={{ transform: `translateX(${low - 1}%) scaleX(${(high - low + 1) / 100})`, transition: `transform .8s ${EASE}` }} />
-          </div>
+        <p className="mt-1 text-lg text-[#56617F]">{found ? '' : `Son ${low} va ${high} oralig'ida`}&nbsp;</p>
+        {/* Sichqoncha va barmoq uchun. Klaviatura bilan pastdagi maydondan o'ynaladi. */}
+        <div aria-hidden="true" className="mt-4 grid w-full max-w-[min(520px,44svh)] grid-cols-10 gap-[3px] max-lg:max-w-[min(480px,46svh)]">
+          {Array.from({ length: 100 }, (_, i) => i + 1).map((n) => {
+            const look = found && n === secret ? 'is-found' : guesses.includes(n) ? 'is-tried' : n < low || n > high || found ? 'is-out' : 'is-in';
+            return <button key={n} type="button" tabIndex={-1} onClick={() => { if (look === 'is-in') take(n); }} className={`g-cell ${look}`} style={{ transitionDelay: last && look === 'is-out' ? `${Math.min(500, Math.abs(n - last) * 12)}ms` : undefined }}><span>{n}</span></button>;
+          })}
         </div>
-        <p className="mt-3 text-lg text-[#56617F]">Son {low} va {high} oralig'ida</p>
-        <form onSubmit={submit} noValidate className="mt-8 flex gap-3">
-          <input autoFocus inputMode="numeric" autoComplete="off" aria-label="Taxminingiz" aria-invalid={!!error} aria-describedby="guess-error" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 3))} className="g-input w-28" />
-          <button type="submit" className="g-button">Tekshirish</button>
+        <form onSubmit={submit} noValidate className="mt-5 flex gap-3">
+          <input autoFocus={hasMouse()} inputMode="numeric" autoComplete="off" aria-label="Taxminingiz" aria-invalid={!!error} aria-describedby="guess-error" value={value} onChange={(e) => setValue(e.target.value.replace(/\D/g, '').slice(0, 3))} className="g-input w-28" />
+          <button type="submit" disabled={found} className="g-button">Tekshirish</button>
         </form>
-        <p id="guess-error" role="alert" className="mt-3 min-h-6 font-semibold text-[#B3261E]">{error}</p>
+        <p id="guess-error" role="alert" className="mt-2 min-h-6 font-semibold text-[#B3261E]">{error}</p>
       </Body>
     </>
   );
@@ -513,62 +683,88 @@ function GuessGame({ save }: PlayProps) {
 
 // ---------- 6. So'z topish ----------
 
-const WORDS = ['DASTURLASH', 'REAKSIYA', 'KOMPYUTER', 'PROTSESSOR', 'MONITOR', 'KLAVIATURA', 'INTERNET', 'TEXNOLOGIYA'];
+const WORDS: [string, string][] = [
+  ['DASTURLASH', 'Kompyuterga buyruq yozish ishi'],
+  ['KOMPYUTER', "Dasturlar ishlaydigan qurilma"],
+  ['PROTSESSOR', 'Hisob-kitobni bajaradigan qism'],
+  ['MONITOR', "Tasvirni ko'rsatadigan ekran"],
+  ['KLAVIATURA', 'Harflar shu bilan teriladi'],
+  ['INTERNET', "Butun dunyodagi kompyuterlarni bog'laydigan tarmoq"],
+  ['TEXNOLOGIYA', "Ishni osonlashtiradigan zamonaviy usul va vositalar"],
+  ['BRAUZER', 'Saytlarni ochadigan dastur'],
+  ['SERVER', "Sayt ma'lumotlarini tarqatib turadigan kompyuter"],
+  ['PAROL', 'Hisobga kirish uchun maxfiy belgilar'],
+  ['JADVAL', "Qator va ustunlardan iborat"],
+  ['ALGORITM', 'Masalani yechish uchun aniq qadamlar'],
+  ['FUNKSIYA', "Nom berib, qayta-qayta chaqiriladigan kod bo'lagi"],
+  ['MASSIV', "Bir nechta qiymatni ketma-ket saqlaydi"],
+];
 const newWord = (previous?: string) => {
-  const word = pickOther(WORDS, previous);
+  const [word, clue] = pickOther(WORDS, WORDS.find(([w]) => w === previous));
   let letters = shuffle([...word]);
   while (letters.join('') === word) letters = shuffle([...word]);
-  return { word, letters };
+  return { word, clue, letters };
 };
 
 function WordScramble({ save }: PlayProps) {
-  const [{ word, letters }, setRound] = useState(newWord);
-  const [guess, setGuess] = useState('');
+  const [{ word, clue, letters }, setRound] = useState(() => newWord());
+  /** Kataklarga qo'yilgan harflarning `letters` dagi o'rni */
+  const [placed, setPlaced] = useState<number[]>([]);
   const [score, setScore] = useState(0);
   const [status, setStatus] = useState<'' | 'right' | 'wrong'>('');
   const { after } = useTimers();
+  const locked = status === 'right';
 
-  // Yozilgan harflarga mos plitkalar "ishlatilgan" bo'lib ko'rinadi
-  const remaining = [...guess];
-  const used = letters.map((letter) => {
-    const at = remaining.indexOf(letter);
-    if (at < 0) return false;
-    remaining.splice(at, 1);
-    return true;
-  });
-  const change = (value: string) => { if (status !== 'right') { setGuess(value); setStatus(''); } };
-  const nextWord = () => { setRound(newWord(word)); setGuess(''); setStatus(''); };
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!guess || status === 'right') return;
-    if (guess !== word) { setStatus('wrong'); return; }
+  const nextWord = () => { setRound(newWord(word)); setPlaced([]); setStatus(''); };
+  const put = (i: number) => {
+    if (locked || placed.includes(i)) return;
+    const all = [...placed, i];
+    setPlaced(all);
+    setStatus('');
+    if (all.length < word.length) { sound.tap(); return; }
+    if (all.map((n) => letters[n]).join('') !== word) { setStatus('wrong'); sound.wrong(); return; }
     setStatus('right');
+    sound.right();
     setScore(score + 10);
     save(score + 10);
-    after(1100, nextWord);
+    after(1400, nextWord);
   };
+  const take = (at: number) => { if (!locked && at >= 0) { setPlaced(placed.filter((_, i) => i !== at)); setStatus(''); } };
+  useKeys((key) => {
+    if (key === 'Backspace') { take(placed.length - 1); return true; }
+    const i = letters.findIndex((letter, n) => letter === key.toUpperCase() && !placed.includes(n));
+    if (i < 0) return false;
+    put(i);
+    return true;
+  });
 
   return (
     <>
-      <Hud>{score} ball</Hud>
+      <Hud><span className="text-2xl font-extrabold tabular-nums text-[#101B3F]">{score}</span> ball</Hud>
       <Body>
-        <div key={word} className="flex max-w-2xl flex-wrap justify-center gap-2" role="group" aria-label="Aralashgan harflar">
-          {letters.map((letter, i) => (
-            <button key={i} type="button" disabled={used[i] || status === 'right'} onClick={() => change(guess + letter)} className="g-rise h-14 w-12 rounded-xl text-2xl font-extrabold transition-colors duration-300 sm:h-16 sm:w-14" style={{ animationDelay: `${i * 0.04}s`, background: status === 'right' ? '#17A3A0' : used[i] ? '#E3EAF6' : '#14235C', color: status === 'right' ? '#0A1236' : used[i] ? '#6B7591' : '#fff' }}>
-              {letter}
-            </button>
-          ))}
+        <p className="max-w-lg text-balance text-[clamp(1.35rem,2.6vw,2rem)] font-bold leading-snug tracking-tight">{clue}</p>
+        <div className="mt-8 w-full" style={{ containerType: 'inline-size' }}>
+          <div key={word} className={`flex justify-center gap-1 sm:gap-2 ${status === 'wrong' ? 'g-shake' : ''}`} role="group" aria-label="Yig'ilayotgan so'z">
+            {letters.map((_, at) => {
+              const letter = letters[placed[at]];
+              return letter
+                ? <button key={`${at}-${placed[at]}`} type="button" aria-label={`${letter}, olib tashlash`} onClick={() => take(at)} className={`g-slot g-letter is-full ${status ? `is-${status}` : ''} ${locked ? 'g-right' : ''}`} style={locked ? { animationDelay: `${at * 0.05}s` } : undefined}>{letter}</button>
+                : <span key={at} aria-hidden="true" className="g-slot" />;
+            })}
+          </div>
         </div>
-        <form onSubmit={submit} className="mt-8 flex w-full max-w-lg flex-col gap-3 sm:flex-row">
-          <input autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label="Topgan so'zingiz" placeholder="So'zni yig'ing" value={guess} onChange={(e) => change(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 14))} className={`g-input min-w-0 shrink-0 placeholder:font-medium placeholder:text-[#6B7591] sm:flex-1 ${status === 'wrong' ? 'g-shake border-[#D6453D]!' : ''}`} />
-          <button type="submit" disabled={!guess || status === 'right'} className="g-button">Tekshirish</button>
-        </form>
         <p aria-live="polite" className={`mt-4 min-h-7 text-lg font-bold ${status === 'wrong' ? 'text-[#B3261E]' : 'text-[#0B6B68]'}`}>
-          {status === 'right' ? "To'g'ri, 10 ball qo'shildi" : status === 'wrong' ? "Bu so'z emas, yana urinib ko'ring" : ''}
+          {status === 'right' ? "To'g'ri, 10 ball qo'shildi" : status === 'wrong' ? "Bu so'z emas. Harfni olib, qayta qo'ying" : ''}
         </p>
-        <div className="flex gap-6">
-          <button type="button" onClick={() => change(guess.slice(0, -1))} disabled={!guess || status === 'right'} className="g-link disabled:opacity-50">Harfni o'chirish</button>
-          <button type="button" onClick={nextWord} disabled={status === 'right'} className="g-link disabled:opacity-50">Boshqa so'z</button>
+        <div key={`${word}-harf`} className="mt-4 flex max-w-2xl flex-wrap justify-center gap-2.5" role="group" aria-label="Aralashgan harflar">
+          {letters.map((letter, i) => {
+            const used = placed.includes(i);
+            return <button key={i} type="button" disabled={used || locked} onClick={() => put(i)} className={`g-pad g-rise h-14 w-13 rounded-2xl bg-[var(--deep)] text-2xl font-extrabold text-[color:var(--on-deep)] sm:h-18 sm:w-16 sm:text-3xl ${used ? 'opacity-20' : ''}`} style={{ animationDelay: `${i * 0.04}s`, rotate: `${((i * 37) % 13) - 6}deg` }}>{letter}</button>;
+          })}
+        </div>
+        <div className="mt-6 flex gap-6">
+          <button type="button" onClick={() => take(placed.length - 1)} disabled={!placed.length || locked} className="g-link disabled:opacity-50">Harfni o'chirish</button>
+          <button type="button" onClick={nextWord} disabled={locked} className="g-link disabled:opacity-50">Boshqa so'z</button>
         </div>
       </Body>
     </>
@@ -578,47 +774,79 @@ function WordScramble({ save }: PlayProps) {
 // ---------- 7. Mantiq ----------
 
 const STATEMENTS = [
-  { text: "Dasturlash tillari kompyuterga tushunarli tilda buyruq berish imkonini beradi.", answer: true },
-  { text: 'JavaScript faqat frontend uchun ishlatiladi.', answer: false },
-  { text: 'Python dasturlash tili 1991 yilda yaratilgan.', answer: true },
+  { text: 'JavaScript faqat brauzerda ishlaydi.', answer: false },
+  { text: 'Python dasturlash tili 1991 yilda chiqqan.', answer: true },
   { text: 'HTML dasturlash tili hisoblanadi.', answer: false },
-  { text: 'React.js Facebook tomonidan yaratilgan.', answer: true },
+  { text: 'React Facebook jamoasi tomonidan yaratilgan.', answer: true },
   { text: "CSS yordamida ma'lumotlar bazasi boshqariladi.", answer: false },
+  { text: 'Bir bayt 8 bitdan iborat.', answer: true },
+  { text: 'Java va JavaScript bitta tilning ikki nomi.', answer: false },
+  { text: "Git kod o'zgarishlari tarixini saqlaydi.", answer: true },
+  { text: "Kompyuter o'chsa ham operativ xotiradagi ma'lumot saqlanib qoladi.", answer: false },
+  { text: 'Ikkilik sanoq sistemasida faqat 0 va 1 raqamlari bor.', answer: true },
+  { text: 'Bir megabayt bir gigabaytdan katta.', answer: false },
+  { text: "TypeScript kodi ishga tushishdan oldin odatda JavaScript'ga aylantiriladi.", answer: true },
+  { text: 'PNG rasmda shaffof fon saqlab bo\'lmaydi.', answer: false },
+  { text: "Excel'da formula = belgisidan boshlanadi.", answer: true },
+  { text: 'Google Chrome operatsion tizim hisoblanadi.', answer: false },
+  { text: 'HTTPS orqali yuborilgan ma\'lumot shifrlanadi.', answer: true },
 ];
+const QUIZ_LENGTH = 10;
+const newQuiz = () => shuffle(STATEMENTS).slice(0, QUIZ_LENGTH);
 
 function TrueFalseQuiz({ save }: PlayProps) {
-  const [questions, setQuestions] = useState(() => shuffle(STATEMENTS));
+  const [questions, setQuestions] = useState(newQuiz);
   const [results, setResults] = useState<boolean[]>([]);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState<{ record: boolean } | null>(null);
-  const { after } = useTimers();
+  const { after, clear } = useTimers();
   const answered = results.length > index;
   const right = results.filter(Boolean).length;
 
-  const start = () => { setQuestions(shuffle(STATEMENTS)); setResults([]); setIndex(0); setDone(null); };
+  const start = () => { clear(); setQuestions(newQuiz()); setResults([]); setIndex(0); setDone(null); };
   const answer = (value: boolean) => {
-    if (answered) return;
-    const all = [...results, value === questions[index].answer];
+    if (answered || done) return;
+    const correct = value === questions[index].answer;
+    const all = [...results, correct];
     setResults(all);
-    after(1300, () => {
+    if (correct) sound.right();
+    else sound.wrong();
+    after(correct ? 900 : 1700, () => {
       if (all.length < questions.length) setIndex(all.length);
       else setDone({ record: save(all.filter(Boolean).length * 10) });
     });
   };
+  useKeys((key) => {
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight') return false;
+    answer(key === 'ArrowLeft');
+    return true;
+  });
 
   if (done) return <Result value={right * 10} unit="ball" record={done.record} onAgain={start}>{questions.length} ta savoldan {right} tasi to'g'ri.</Result>;
   const { text, answer: truth } = questions[index];
+  const correct = results[index];
   return (
     <>
       <Hud><Trail total={questions.length} results={results} /></Hud>
       <Body>
-        <p key={index} className="g-rise flex min-h-[4.2em] max-w-2xl items-center text-[clamp(1.6rem,3.4vw,2.6rem)] font-bold leading-snug tracking-tight" aria-live="polite">{text}</p>
-        <p aria-live="assertive" className={`mt-3 min-h-8 text-xl font-bold ${results[index] ? 'text-[#0B6B68]' : 'text-[#B3261E]'}`}>
-          {answered && (results[index] ? 'Topdingiz' : `Aslida bu ${truth ? "to'g'ri" : "noto'g'ri"}`)}
-        </p>
-        <div className="mt-5 grid w-full max-w-xl grid-cols-2 gap-3">
+        <div className="g-deck">
+          {index < questions.length - 2 && <span aria-hidden="true" className="g-sheet rotate-6 bg-[#F4B942]" />}
+          {index < questions.length - 1 && <span aria-hidden="true" className="g-sheet -rotate-3 bg-[#8FB0FF]" />}
+          <div key={index} className="g-dealt absolute inset-0">
+            <div
+              className={`g-sheet is-top flex flex-col items-center justify-center overflow-hidden px-6 sm:px-12 ${answered ? (truth ? 'is-yes' : 'is-no') : ''}`}
+              style={{ background: !answered ? '#101B4D' : correct ? '#17A3A0' : '#FBDAD7', color: !answered ? '#fff' : correct ? '#0A1236' : '#7D1610' }}
+            >
+              <span aria-hidden="true" className="absolute -right-24 -top-24 h-80 w-80 opacity-60"><Pattern className="h-full w-full" depth={6} /></span>
+              <p className="relative text-balance text-[clamp(1.55rem,3.2vw,2.6rem)] font-bold leading-snug tracking-tight" aria-live="polite">{text}</p>
+              <p aria-live="assertive" className="relative mt-3 min-h-8 text-xl font-bold">{answered && (correct ? 'Topdingiz' : `Aslida bu ${truth ? "to'g'ri" : "noto'g'ri"}`)}</p>
+            </div>
+          </div>
+        </div>
+        <div className="mt-10 grid w-full max-w-[620px] grid-cols-2 gap-3">
           {[true, false].map((value) => (
-            <button key={String(value)} type="button" aria-disabled={answered} onClick={() => answer(value)} className="g-pad h-20 rounded-2xl text-xl font-extrabold" style={{ background: answered && value === truth ? '#17A3A0' : '#E3EAF6', color: answered && value === truth ? '#0A1236' : '#101B3F' }}>
+            <button key={String(value)} type="button" aria-disabled={answered} onClick={() => answer(value)} className="g-pad flex h-20 items-center justify-center gap-2 rounded-full text-xl font-extrabold text-white transition-opacity" style={{ background: value ? '#0B7F55' : '#C8372F', opacity: answered && value !== truth ? 0.3 : 1 }}>
+              {value ? <Check aria-hidden="true" className="h-7 w-7" strokeWidth={3} /> : <X aria-hidden="true" className="h-7 w-7" strokeWidth={3} />}
               {value ? "To'g'ri" : "Noto'g'ri"}
             </button>
           ))}
@@ -639,6 +867,7 @@ function ClickCounter({ save }: PlayProps) {
 
   const start = () => { setClicks(0); setSparks([]); setPhase('play'); };
   const hit = (x: number, y: number) => {
+    play([300 + Math.min(clicks, 110) * 6], 0.06);
     setClicks((n) => n + 1);
     setSparks((list) => [...list.slice(-9), { id: (list[list.length - 1]?.id ?? 0) + 1, x, y }]);
   };
@@ -661,11 +890,15 @@ function ClickCounter({ save }: PlayProps) {
           e.preventDefault();
           hit(e.currentTarget.clientWidth / 2, e.currentTarget.clientHeight / 2);
         }}
-        className="g-pad relative mt-4 flex min-h-[300px] w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#2443A8] text-white"
+        className="g-pad relative mt-4 flex min-h-[300px] w-full flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#101B4D] text-white"
       >
+        {/* Naqsh har bosishda buriladi va kattalashadi */}
+        <span aria-hidden="true" className="g-hitter absolute left-1/2 top-1/2 -ml-[min(43vw,32svh)] -mt-[min(43vw,32svh)] h-[min(86vw,64svh)] w-[min(86vw,64svh)]" style={{ transform: `scale(${0.75 + Math.min(clicks, 100) * 0.008}) rotate(${clicks * 9}deg)`, color: 'var(--room)' }}>
+          <Pattern className="h-full w-full" />
+          <span className="g-star absolute inset-[24%]" style={{ background: 'var(--room)' }} />
+        </span>
         {sparks.map((s) => <span key={s.id} aria-hidden="true" className="g-spark g-big-star absolute h-16 w-16" style={{ left: s.x, top: s.y }} />)}
-        <span className="relative text-[clamp(6rem,15vw,11rem)] font-extrabold leading-none tracking-tighter tabular-nums">{clicks}</span>
-        <span className="relative text-xl font-semibold">Bosing!</span>
+        <span className="relative text-[clamp(4.5rem,11vw,8rem)] font-extrabold leading-none tracking-tighter tabular-nums text-[#101B3F]">{clicks}</span>
       </button>
     </>
   );
@@ -701,6 +934,8 @@ function StroopTest({ save }: PlayProps) {
   const answer = (name: string) => {
     const correct = name === round.ink.name;
     setWrong(!correct);
+    if (correct) sound.right();
+    else sound.wrong();
     if (correct) setScore(score + 10);
     else {
       setLives(lives - 1);
@@ -719,16 +954,16 @@ function StroopTest({ save }: PlayProps) {
           <span className="flex gap-1" role="img" aria-label={`${lives} ta jon qoldi`}>
             {[1, 2, 3].map((n) => <Heart key={n} className={`h-6 w-6 ${n <= lives ? 'fill-[#D6453D] text-[#D6453D]' : 'text-[#8C99B8]'}`} />)}
           </span>
-          {score} ball
+          <span><span className="text-2xl font-extrabold tabular-nums text-[#101B3F]">{score}</span> ball</span>
         </span>
       </Hud>
       <Body>
         <div key={turn} className={wrong ? 'g-shake' : 'g-pop'}>
-          <p className="text-[clamp(3.5rem,10vw,8rem)] font-extrabold leading-none tracking-tight" style={{ color: round.ink.hex }}>{round.word}</p>
+          <p className="text-[clamp(4rem,13vw,11rem)] font-extrabold leading-none tracking-[-0.06em]" style={{ color: round.ink.hex }}>{round.word}</p>
         </div>
         <div className="mt-10 flex w-full max-w-2xl flex-wrap justify-center gap-3">
           {round.options.map((o) => (
-            <button key={o.name} type="button" onClick={() => answer(o.name)} className="g-pad h-16 min-w-[30%] flex-1 rounded-2xl bg-[#E3EAF6] px-3 text-lg font-bold hover:bg-[#CBD6EA]">{o.name}</button>
+            <button key={o.name} type="button" onClick={() => answer(o.name)} className="g-pad h-18 min-w-[30%] flex-1 rounded-full bg-[#101B4D] px-3 text-lg font-bold text-white hover:bg-[#2443A8] sm:text-xl">{o.name}</button>
           ))}
         </div>
       </Body>
@@ -739,10 +974,10 @@ function StroopTest({ save }: PlayProps) {
 // ---------- 10. Ketma-ketlik ----------
 
 const PADS = [
-  { name: 'Qizil', dim: '#8E2F33', lit: '#FF6B5E', corner: '50% 14px 14px 14px' },
-  { name: 'Zafar', dim: '#8F6A1D', lit: '#FFD15C', corner: '14px 50% 14px 14px' },
-  { name: 'Feruza', dim: '#0F6361', lit: '#43E6E0', corner: '14px 14px 14px 50%' },
-  { name: "Ko'k", dim: '#2443A8', lit: '#8FB0FF', corner: '14px 14px 50% 14px' },
+  { name: 'Qizil', dim: '#8E2F33', lit: '#FF6B5E', note: 330, corner: '50% 18px 18px 18px' },
+  { name: 'Zafar', dim: '#8F6A1D', lit: '#FFD15C', note: 440, corner: '18px 50% 18px 18px' },
+  { name: 'Feruza', dim: '#0F6361', lit: '#43E6E0', note: 554, corner: '18px 18px 18px 50%' },
+  { name: "Ko'k", dim: '#2443A8', lit: '#8FB0FF', note: 659, corner: '18px 18px 50% 18px' },
 ];
 
 function SequenceMemory({ save }: PlayProps) {
@@ -760,7 +995,7 @@ function SequenceMemory({ save }: PlayProps) {
     setLit(null);
     setPhase('showing');
     list.forEach((pad, i) => {
-      after(800 + i * 700, () => setLit(pad));
+      after(800 + i * 700, () => { setLit(pad); play([PADS[pad].note], 0.35); });
       after(1200 + i * 700, () => setLit(null));
     });
     after(1200 + (list.length - 1) * 700, () => setPhase('input'));
@@ -769,12 +1004,14 @@ function SequenceMemory({ save }: PlayProps) {
   const press = (pad: number) => {
     if (phase !== 'input') return;
     if (pad !== sequence[step]) {
+      sound.wrong();
       setRecord(save(sequence.length - 1));
       setPhase('done');
       return;
     }
     clear();
     setLit(pad);
+    play([PADS[pad].note], 0.3);
     if (step + 1 < sequence.length) {
       setStep(step + 1);
       after(220, () => setLit(null));
@@ -788,13 +1025,17 @@ function SequenceMemory({ save }: PlayProps) {
   if (phase === 'done') return <Result value={sequence.length - 1} unit="daraja" record={record} onAgain={start}>{sequence.length > 1 ? `${sequence.length - 1} ta rangli ketma-ketlikni esladingiz.` : 'Birinchi rangni diqqat bilan kuzating.'}</Result>;
   return (
     <>
-      <Hud>{sequence.length}-daraja</Hud>
+      <Hud><Trail total={sequence.length} results={Array(phase === 'input' ? step : 0).fill(true)} label={`${sequence.length} ta rangdan ${step} tasi takrorlandi`} /></Hud>
       <Body>
         <p aria-live="polite" className="mb-6 text-2xl font-bold">{phase === 'showing' ? 'Kuzating' : 'Endi siz takrorlang'}</p>
-        <div className="grid aspect-square w-full max-w-[340px] grid-cols-2 gap-3">
+        <div className="relative grid aspect-square w-full max-w-[min(540px,56svh)] grid-cols-2 gap-3 sm:gap-4">
           {PADS.map((pad, i) => (
             <button key={pad.name} type="button" aria-label={pad.name} aria-disabled={phase !== 'input'} onClick={() => press(i)} className="g-pad" style={{ borderRadius: pad.corner, background: lit === i ? pad.lit : pad.dim, transform: lit === i ? 'scale(1.05)' : undefined }} />
           ))}
+          <span className="pointer-events-none absolute inset-[31%] flex items-center justify-center">
+            <span aria-hidden="true" className="g-star absolute inset-0 transition-transform duration-500" style={{ background: 'color-mix(in srgb, var(--room) 9%, #fff)', transform: `rotate(${phase === 'input' ? 45 : 0}deg)` }} />
+            <span className="relative text-center leading-none"><span key={sequence.length} className="g-pop block text-[clamp(2.25rem,7svh,4rem)] font-extrabold tabular-nums">{sequence.length}</span><span className="text-base font-semibold">daraja</span></span>
+          </span>
         </div>
       </Body>
     </>
@@ -834,11 +1075,14 @@ const demoStyles = `
 
 .k-tile { position: relative; overflow: hidden; border-radius: 1.75rem; text-align: left; background: var(--room); color: var(--ink); transition: transform .6s ${EASE}; -webkit-tap-highlight-color: transparent; }
 .k-tile:active { transform: scale(.97); }
+.k-pattern { color: var(--pattern); position: absolute; left: 50%; top: 42%; height: 150%; aspect-ratio: 1; transform: translate(-50%, -50%); transition: transform 1.2s ${EASE}; }
+.is-tall .k-pattern { height: 96%; }
 .k-tile:focus-visible, .k-round:focus-visible { outline: 3px solid #F4B942 !important; outline-offset: 4px; }
 .k-tile .k-demo { transition: transform .7s ${EASE}; }
 @media (hover: hover) {
   .k-tile:hover { transform: translateY(-6px); }
   .k-tile:hover .k-demo { transform: scale(1.07); }
+  .k-tile:hover .k-pattern { transform: translate(-50%, -50%) rotate(45deg) scale(1.08); }
 }
 .k-round { transition: transform .5s ${EASE}, background-color .3s ease; }
 .k-round:hover { transform: scale(1.04); }
@@ -865,7 +1109,7 @@ const demoStyles = `
   .is-live .k-pads span { animation: k-pad 2.8s ease calc(var(--n) * .6s); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .k-tile, .k-tile .k-demo, .k-round { transition: none; }
+  .k-tile, .k-tile .k-demo, .k-pattern, .k-round { transition: none; }
 }
 @keyframes k-grow { from { clip-path: inset(var(--t) var(--r) var(--b) var(--l) round 1.75rem); } to { clip-path: inset(0 0 0 0 round 0); } }
 @keyframes k-enter { from { opacity: 0; transform: translateY(70px) scale(.94); } }
@@ -942,7 +1186,8 @@ export const GAMES: Game[] = [
   { id: 'sequence', name: 'Ketma-ketlik', icon: ListOrdered, room: '#22337F', ink: '#FFFFFF', rule: 'Ranglar yonish tartibini eslab qoling va takrorlang.', storageKey: 'bestSequenceLevel', unit: 'daraja', Play: SequenceMemory },
 ];
 const SIZES = { wide: 'col-span-2', tall: 'row-span-2' };
-const colors = (g: Game) => ({ '--room': g.room, '--ink': g.ink }) as CSSProperties;
+// Oq matnli xonalarda tugma xona rangida, och xonalarda to'q ko'k bo'ladi
+const colors = (g: Game) => ({ '--room': g.room, '--ink': g.ink, '--deep': g.ink === '#FFFFFF' ? g.room : '#101B4D', '--pattern': g.id === 'stroop' ? '#3158CC' : g.ink === '#FFFFFF' ? '#0A1236' : '#FFFFFF', '--on-deep': g.ink === '#FFFFFF' ? '#FFFFFF' : g.room }) as CSSProperties;
 const HEADER = 64;
 
 export const readRecords = () => {
@@ -979,6 +1224,10 @@ function Lobby({ records, onOpen }: { records: Record<string, number>; onOpen: (
           <p className="g-rise mt-4 max-w-xl lg:mt-7 text-lg leading-relaxed text-[#D5DFF7] lg:text-xl" style={{ animationDelay: '.1s' }}>
             {done > 0 ? `${GAMES.length} ta o'yindan ${done} tasida rekordingiz bor.` : "Bittasini tanlang va birinchi rekordingizni qo'ying."} Rekordlar shu brauzerda saqlanadi.
           </p>
+          {/* Har o'yinga bitta yulduz: rekord qo'yilganda o'sha o'yin rangiga bo'yaladi */}
+          <div aria-hidden="true" className="mt-5 flex gap-2 lg:mt-6">
+            {GAMES.map((g, i) => <span key={g.id} className="g-spin-in g-star h-6 w-6 lg:h-8 lg:w-8" style={{ background: records[g.id] > 0 ? (g.id === 'sequence' ? '#8FB0FF' : g.room) : '#2A3C86', animationDelay: `${0.3 + i * 0.05}s` }} />)}
+          </div>
         </div>
         <button type="button" onClick={(e) => onOpen(GAMES[random(GAMES.length)].id, e.currentTarget)} className="k-round flex h-16 shrink-0 items-center justify-center gap-3 self-start rounded-full bg-[#F4B942] px-8 text-lg font-bold text-[#101B3F] lg:self-auto lg:text-xl">
           <Shuffle aria-hidden="true" className="h-6 w-6" /> Tasodifiy o'yin
@@ -987,7 +1236,7 @@ function Lobby({ records, onOpen }: { records: Record<string, number>; onOpen: (
 
       <ul className="mt-9 grid grid-flow-dense auto-rows-[clamp(172px,24vw,250px)] grid-cols-2 gap-3 sm:gap-4 lg:mt-12 lg:auto-rows-[clamp(210px,17.5vw,290px)] lg:grid-cols-4">
         {GAMES.map((g, i) => (
-          <li key={g.id} className={`k-enter ${g.size ? SIZES[g.size] : ''}`} style={{ animationDelay: `${0.15 + i * 0.055}s` }}>
+          <li key={g.id} className={`k-enter ${g.size ? SIZES[g.size] : ''} ${g.size === 'tall' ? 'is-tall' : ''}`} style={{ animationDelay: `${0.15 + i * 0.055}s` }}>
             <button
               type="button"
               id={`game-${g.id}`}
@@ -999,6 +1248,7 @@ function Lobby({ records, onOpen }: { records: Record<string, number>; onOpen: (
               style={colors(g)}
             >
               <span aria-hidden="true" className="contents">
+                <span className="k-pattern"><CourseRosette name={g.name} className="h-full w-full" depth={6} /></span>
                 <div className="k-demo">{DEMOS[g.id]}</div>
                 <span className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-2 sm:inset-x-6 sm:bottom-5">
                   <span className="text-lg font-extrabold leading-tight tracking-tight max-[359px]:text-base sm:text-2xl">{g.name}</span>
@@ -1017,6 +1267,13 @@ interface Origin { t: number; r: number; b: number; l: number }
 
 function Room({ game, best, origin, save, onBack, onNext }: { game: Game; best: number; origin: Origin | null; save: Save; onBack: () => void; onNext: (id: string, from: Element) => void }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const [loud, setLoud] = useState(soundOn);
+  const toggleSound = () => {
+    soundOn = !loud;
+    setLoud(soundOn);
+    try { localStorage.setItem(SOUND_KEY, soundOn ? 'bor' : 'yoq'); } catch { /* shu safar amal qiladi */ }
+    sound.right();
+  };
   const next = GAMES[(GAMES.indexOf(game) + 1) % GAMES.length];
   const from = origin && { '--t': `${origin.t}px`, '--r': `${origin.r}px`, '--b': `${origin.b}px`, '--l': `${origin.l}px` };
 
@@ -1026,12 +1283,19 @@ function Room({ game, best, origin, save, onBack, onNext }: { game: Game; best: 
   }, []);
 
   return (
-    <section aria-label={game.name} className={`k-room flex min-h-[calc(100svh-4rem)] flex-col ${origin ? 'is-growing' : ''}`} style={{ ...colors(game), ...from, background: game.room, color: game.ink } as CSSProperties}>
-      <div className="mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-4 px-3 pb-3 pt-3 sm:px-10 sm:pb-10 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-10 lg:pt-8 2xl:max-w-[1600px]">
+    <Current.Provider value={{ game, best }}>
+    <section aria-label={game.name} className={`k-room relative flex min-h-[calc(100svh-4rem)] flex-col ${origin ? 'is-growing' : ''}`} style={{ ...colors(game), ...from, background: game.room, color: game.ink } as CSSProperties}>
+      <span aria-hidden="true" className="pointer-events-none absolute text-[color:var(--pattern)] -right-28 -top-28 h-80 w-80 lg:-left-56 lg:right-auto lg:top-auto lg:-bottom-48 lg:h-[46rem] lg:w-[46rem]">
+        <CourseRosette name={game.name} className="g-turn h-full w-full" />
+      </span>
+      <div className="relative mx-auto grid w-full max-w-[1360px] flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] gap-4 px-3 pb-3 pt-3 sm:px-10 sm:pb-10 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-10 lg:pt-8 2xl:max-w-[1600px]">
         <div className="k-late flex flex-col px-2 lg:px-0 lg:py-2">
           <div className="flex items-center justify-between gap-3">
             <button type="button" onClick={onBack} className="k-round -ml-2 flex h-12 items-center gap-2 rounded-full px-2 text-lg font-bold"><ArrowLeft aria-hidden="true" className="h-6 w-6" /> Barcha o'yinlar</button>
-            {best > 0 && <span className="flex items-center gap-1.5 text-lg font-bold tabular-nums lg:hidden"><Trophy aria-hidden="true" className="h-5 w-5" /><span className="sr-only">Rekordingiz: </span>{best} {game.unit}</span>}
+            <span className="flex items-center gap-1">
+              {best > 0 && <span className="flex items-center gap-1.5 text-lg font-bold tabular-nums lg:hidden"><Trophy aria-hidden="true" className="h-5 w-5" /><span className="sr-only">Rekordingiz, {game.unit}: </span>{best}</span>}
+              <button type="button" aria-label="O'yin ovozi" aria-pressed={loud} onClick={toggleSound} className="k-round g-sound">{loud ? <Volume2 className="h-6 w-6" /> : <VolumeX className="h-6 w-6" />}</button>
+            </span>
           </div>
           <h1 ref={titleRef} tabIndex={-1} className="mt-1 text-4xl font-extrabold leading-none tracking-[-0.04em] outline-none lg:mt-10 lg:text-[clamp(2.8rem,4.6vw,4.4rem)]">{game.name}</h1>
           <p className="mt-2 text-[17px] font-medium leading-snug lg:mt-5 lg:text-xl lg:leading-relaxed">{game.rule}</p>
@@ -1044,12 +1308,13 @@ function Room({ game, best, origin, save, onBack, onNext }: { game: Game; best: 
           </div>
         </div>
 
-        <div className="k-late relative flex min-h-[440px] min-w-0 flex-col items-center overflow-clip rounded-[1.75rem] bg-white p-5 text-[#101B3F] sm:p-9">
+        <div className="k-late g-board relative flex min-h-[440px] min-w-0 flex-col items-center overflow-clip rounded-[1.75rem] p-5 text-[#101B3F] sm:p-9">
           <game.Play save={save} />
         </div>
         <button type="button" onClick={(e) => onNext(next.id, e.currentTarget)} className="k-round h-14 rounded-full text-lg font-bold lg:hidden" style={{ background: game.ink, color: game.room }}>Keyingi: {next.name}</button>
       </div>
     </section>
+    </Current.Provider>
   );
 }
 
