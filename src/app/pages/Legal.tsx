@@ -110,7 +110,7 @@ const PRIVACY: Section[] = [
   {
     id: 'tashqi',
     title: 'Tashqi xizmatlar',
-    text: ["Sayt shrifti Google serveridan yuklanadi, bunda Google IP manzilingizni ko'radi. Dars videolari YouTube orqali ko'rsatiladi, ularga YouTube'ning maxfiylik qoidalari amal qiladi."],
+    text: ["Sayt shrifti Google serveridan yuklanadi, bunda Google IP manzilingizni ko'radi. Dars videolari YouTube orqali ko'rsatiladi, ularga YouTube'ning maxfiylik qoidalari amal qiladi.", "Kirish va ro'yxatdan o'tishda robotlarni to'xtatish uchun Cloudflare Turnstile ishlaydi. U IP manzilingiz va brauzeringiz haqidagi texnik ma'lumotni tekshiradi."],
   },
   {
     id: 'ochirish',

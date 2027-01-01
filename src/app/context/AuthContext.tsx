@@ -19,9 +19,10 @@ export interface User {
   records: Record<string, number>;
 }
 
-export type LoginResult = 'ok' | 'wrong' | 'unconfirmed' | 'failed';
-export type PasswordResult = 'ok' | 'wrong' | 'failed';
-export type RegisterResult = 'ok' | 'confirm' | 'taken' | 'failed';
+export type LoginResult = 'ok' | 'wrong' | 'unconfirmed' | 'robot' | 'failed';
+export type PasswordResult = 'ok' | 'wrong' | 'robot' | 'failed';
+export type RegisterResult = 'ok' | 'confirm' | 'taken' | 'robot' | 'failed';
+export type ResetResult = 'ok' | 'robot' | 'failed';
 type Booking = { course: string; name: string; phone: string; method: string };
 
 interface AuthContextType {
@@ -30,13 +31,14 @@ interface AuthContextType {
   ready: boolean;
   /** Emaildagi "parolni tiklash" havolasi orqali kirilgan */
   recovering: boolean;
-  login: (email: string, password: string) => Promise<LoginResult>;
-  register: (name: string, email: string, phone: string, password: string) => Promise<RegisterResult>;
+  /** robot: "robot emasman" tekshiruvining javobi, useRobotCheck beradi */
+  login: (email: string, password: string, robot?: string) => Promise<LoginResult>;
+  register: (name: string, email: string, phone: string, password: string, robot?: string) => Promise<RegisterResult>;
   logout: () => Promise<void>;
-  sendReset: (email: string) => Promise<boolean>;
+  sendReset: (email: string, robot?: string) => Promise<ResetResult>;
   setPassword: (password: string) => Promise<boolean>;
   /** Avval hozirgi parol tekshiriladi: ochiq qolgan kompyuterda begona odam parolni almashtira olmasin */
-  changePassword: (current: string, next: string) => Promise<PasswordResult>;
+  changePassword: (current: string, next: string, robot?: string) => Promise<PasswordResult>;
   /** Shu safar oson topiladigan parol bilan kirilgan */
   weakPassword: boolean;
   updateProfile: (name: string, phone: string) => Promise<boolean>;
@@ -136,18 +138,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AuthContextType>(() => {
     return {
       user, ready, recovering, weakPassword, refresh,
-      login: async (email, password) => {
+      login: async (email, password, captchaToken) => {
         if (!connected) return 'failed';
-        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) return error.code === 'invalid_credentials' ? 'wrong' : error.code === 'email_not_confirmed' ? 'unconfirmed' : 'failed';
+        const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
+        if (error) return error.code === 'invalid_credentials' ? 'wrong' : error.code === 'email_not_confirmed' ? 'unconfirmed' : error.code === 'captcha_failed' ? 'robot' : 'failed';
         setWeakPassword(passwordProblem(password, email) !== null);
         await load(data.user);
         return 'ok';
       },
-      register: async (name, email, phone, password) => {
+      register: async (name, email, phone, password, captchaToken) => {
         if (!connected) return 'failed';
-        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { name, phone }, emailRedirectTo: window.location.origin } });
-        if (error) return error.code === 'user_already_exists' || error.code === 'email_exists' ? 'taken' : 'failed';
+        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { captchaToken, data: { name, phone }, emailRedirectTo: window.location.origin } });
+        if (error) return error.code === 'user_already_exists' || error.code === 'email_exists' ? 'taken' : error.code === 'captcha_failed' ? 'robot' : 'failed';
         if (!data.user || !data.session) return 'confirm';
         await load(data.user);
         return 'ok';
@@ -158,10 +160,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setWeakPassword(false);
         await supabase.auth.signOut({ scope: 'local' });
       },
-      sendReset: async (email) => {
-        if (!connected) return false;
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/forgot-password` });
-        return !error;
+      sendReset: async (email, captchaToken) => {
+        if (!connected) return 'failed';
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/forgot-password`, captchaToken });
+        return !error ? 'ok' : error.code === 'captcha_failed' ? 'robot' : 'failed';
       },
       setPassword: async (password) => {
         const { error } = await supabase.auth.updateUser({ password });
@@ -173,10 +175,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await supabase.auth.signOut({ scope: 'others' });
         return true;
       },
-      changePassword: async (current, next) => {
+      changePassword: async (current, next, captchaToken) => {
         if (!user) return 'failed';
-        const check = await supabase.auth.signInWithPassword({ email: user.email, password: current });
-        if (check.error) return check.error.code === 'invalid_credentials' ? 'wrong' : 'failed';
+        const check = await supabase.auth.signInWithPassword({ email: user.email, password: current, options: { captchaToken } });
+        if (check.error) return check.error.code === 'invalid_credentials' ? 'wrong' : check.error.code === 'captcha_failed' ? 'robot' : 'failed';
         const { error } = await supabase.auth.updateUser({ password: next });
         if (error && error.code !== 'same_password') return 'failed';
         setWeakPassword(false);

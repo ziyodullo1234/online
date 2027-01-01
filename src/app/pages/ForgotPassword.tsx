@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail } from '../components/AuthLayout';
+import { ROBOT_ERROR, useRobotCheck } from '../components/RobotCheck';
 import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { useAuth } from '../context/AuthContext';
 
@@ -16,6 +17,7 @@ export function ForgotPassword() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [failures, setFailures] = useState(0);
+  const robot = useRobotCheck();
   // Emaildagi havola shu sahifaga qaytaradi, shunda yangi parol so'raladi
   const step = recovering ? 'reset' : chosen;
 
@@ -34,11 +36,14 @@ export function ForgotPassword() {
     e.preventDefault();
     if (isLoading) return;
     setError('');
+    const token = robot.take();
+    if (token === false) return;
     setIsLoading(true);
-    const ok = await sendReset(email);
+    const result = await sendReset(email, token);
     setIsLoading(false);
-    if (ok) setStep('sent');
-    else fail("Xat yuborilmadi. Birozdan keyin qayta urinib ko'ring.");
+    if (result === 'ok') return setStep('sent');
+    robot.again();
+    fail(result === 'robot' ? ROBOT_ERROR : "Xat yuborilmadi. Birozdan keyin qayta urinib ko'ring.");
   };
 
   const handleReset = async (e: FormEvent) => {
@@ -66,6 +71,7 @@ export function ForgotPassword() {
         <form key="email" onSubmit={handleSend} className="space-y-6">
           {error && <FormError key={failures}>{error}</FormError>}
           <Field id="email" label="Email" type="email" autoComplete="email" placeholder="ism@email.com" value={email} onChange={setEmail} valid={isEmail(email)} required />
+          {robot.view}
           <SubmitButton loading={isLoading} loadingText="Yuborilmoqda...">Havola yuborish</SubmitButton>
         </form>
       )}

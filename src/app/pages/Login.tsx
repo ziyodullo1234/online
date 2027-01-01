@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
+import { ROBOT_ERROR, useRobotCheck } from '../components/RobotCheck';
 import { LoginResult, nextPath, useAuth } from '../context/AuthContext';
 
 const EMAIL_KEY = 'lms_email';
@@ -8,6 +9,7 @@ const EMAIL_KEY = 'lms_email';
 const ERRORS: Record<Exclude<LoginResult, 'ok'>, string> = {
   wrong: "Email yoki parol noto'g'ri. Tekshirib, qayta kiriting.",
   unconfirmed: 'Emailingiz tasdiqlanmagan. Pochtangizga kelgan havolani bosing.',
+  robot: ROBOT_ERROR,
   failed: "Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.",
 };
 
@@ -30,6 +32,7 @@ export function Login() {
   const { login, user } = useAuth();
   const { search } = useLocation();
   const navigate = useNavigate();
+  const robot = useRobotCheck();
 
   // Naqsh yonib bo'lgach, o'quvchi bosh sahifaga, admin boshqaruvga o'tadi
   useEffect(() => {
@@ -41,12 +44,15 @@ export function Login() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isLoading || done) return;
-    setIsLoading(true);
     setError('');
+    const token = robot.take();
+    if (token === false) return;
+    setIsLoading(true);
 
-    const result = await login(email, password);
+    const result = await login(email, password, token);
     setIsLoading(false);
     if (result !== 'ok') {
+      robot.again();
       setFailures((n) => n + 1);
       setError(ERRORS[result]);
       return;
@@ -79,6 +85,7 @@ export function Login() {
         <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-6 w-6 accent-[#2443A8]" /> Emailimni eslab qolish
         </label>
+        {robot.view}
         <SubmitButton loading={isLoading} loadingText="Kirilmoqda...">Kirish</SubmitButton>
       </form>
 

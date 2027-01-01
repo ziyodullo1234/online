@@ -24,13 +24,13 @@ function contentSecurityPolicy(server: string) {
   const live = server.replace(/^http/, 'ws')
   const rules = [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     `img-src 'self' data: blob: ${server} https://i.ytimg.com https://images.unsplash.com`,
     `media-src 'self' blob: ${server}`,
     `connect-src 'self' data: blob: ${server} ${live} https://fonts.googleapis.com https://fonts.gstatic.com`,
-    'frame-src https://www.youtube-nocookie.com',
+    'frame-src https://www.youtube-nocookie.com https://challenges.cloudflare.com',
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

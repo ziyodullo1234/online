@@ -6,6 +6,7 @@ import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
 import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
+import { ROBOT_ERROR, useRobotCheck } from '../components/RobotCheck';
 import { useCatalog } from '../context/CatalogContext';
 import { DIRECTIONS, Logo } from './Courses';
 import { Game, GAMES } from './Games';
@@ -320,6 +321,7 @@ function PasswordForm() {
   const [next, setNext] = useState('');
   const [error, setError] = useState<{ field: 'current' | 'next'; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const robot = useRobotCheck();
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -329,10 +331,14 @@ function PasswordForm() {
     if (problem) return setError({ field: 'next', text: problem });
     if (next === current) return setError({ field: 'next', text: 'Yangi parol eskisidan boshqa bo\'lsin' });
     setError(null);
+    const token = robot.take();
+    if (token === false) return;
     setSaving(true);
-    const result = await changePassword(current, next);
+    const result = await changePassword(current, next, token);
     setSaving(false);
+    robot.again();
     if (result === 'wrong') setError({ field: 'current', text: "Hozirgi parol noto'g'ri" });
+    else if (result === 'robot') toast.error(ROBOT_ERROR);
     else if (result === 'failed') toast.error("Parol almashmadi. Birozdan keyin qayta urinib ko'ring");
     else {
       setCurrent('');
@@ -350,6 +356,7 @@ function PasswordForm() {
       <TextField id="current-password" label="Hozirgi parol" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={error?.field === 'current' ? error.text : null} />
       <TextField id="next-password" label="Yangi parol" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} error={error?.field === 'next' ? error.text : null} />
       <p className="text-[#56617F]">Kamida {MIN_PASSWORD} ta belgi, harf ham bo'lsin.</p>
+      {robot.view}
       <button type="submit" disabled={saving || !current || !next} className={saveButton}>{saving ? 'Almashtirilmoqda...' : 'Parolni almashtirish'}</button>
     </form>
   );

@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, StepStars, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
+import { ROBOT_ERROR, useRobotCheck } from '../components/RobotCheck';
 import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { nextPath, useAuth } from '../context/AuthContext';
 
@@ -30,7 +31,7 @@ export function Register() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<'taken' | 'failed' | null>(null);
+  const [error, setError] = useState<'taken' | 'robot' | 'failed' | null>(null);
   const [mustConfirm, setMustConfirm] = useState(false);
   const [failures, setFailures] = useState(0);
   const [done, setDone] = useState(false);
@@ -39,6 +40,7 @@ export function Register() {
   const { register } = useAuth();
   const { search } = useLocation();
   const navigate = useNavigate();
+  const robot = useRobotCheck();
 
   const problem = passwordProblem(password, email);
   const tooShort = problem !== null;
@@ -65,7 +67,7 @@ export function Register() {
     setSubmitted(false);
     setStep(next);
   };
-  const fail = (reason: 'taken' | 'failed') => {
+  const fail = (reason: 'taken' | 'robot' | 'failed') => {
     setError(reason);
     setFailures((n) => n + 1);
   };
@@ -89,12 +91,15 @@ export function Register() {
       return;
     }
 
+    const token = robot.take();
+    if (token === false) return;
     setIsLoading(true);
-    const result = await register(name.trim(), email, phone, password);
+    const result = await register(name.trim(), email, phone, password, token);
     setIsLoading(false);
     if (result === 'ok') setDone(true);
     else if (result === 'confirm') setMustConfirm(true);
     else {
+      robot.again();
       if (result === 'taken') go(1);
       fail(result);
     }
@@ -151,6 +156,7 @@ export function Register() {
                 hint={confirmPassword && !mismatch ? 'Parollar mos' : undefined}
                 error={mismatch && (submitted || (confirmPassword && confirmPassword.length >= password.length)) ? 'Parollar mos emas' : undefined}
               />
+              {robot.view}
             </>
           )}
         </div>
@@ -159,6 +165,7 @@ export function Register() {
             <FormError key={failures}>
               {error === 'taken'
                 ? <>Bu email allaqachon ro'yxatdan o'tgan. <Link to={`/login${search}`} className="underline underline-offset-4">Hisobingizga kiring</Link></>
+                : error === 'robot' ? ROBOT_ERROR
                 : "Ro'yxatdan o'tib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring."}
             </FormError>
           </div>
