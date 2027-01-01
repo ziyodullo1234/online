@@ -3,6 +3,7 @@ import { AlertCircle, Check, Eye, EyeOff } from 'lucide-react';
 import { CourseRosette } from './CourseRosette';
 import { Header } from './Header';
 import { makeLayers, paint, paintInk, starShape } from './rosette';
+import { Glaze, STAR, TileWall } from './TileWall';
 import '../styles/premium.css';
 
 const EASE = 'cubic-bezier(.16, 1, .3, 1)';
@@ -12,12 +13,6 @@ const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 export const welcomeDelay = () => (prefersReducedMotion() ? 0 : 1900);
 export const isEmail = (value: string) => /^\S+@\S+\.\S+$/.test(value);
 
-const starPoints = (r: number, c: number) =>
-  Array.from({ length: 16 }, (_, i) => {
-    const radius = i % 2 ? r * 0.7654 : r;
-    return [c + radius * Math.cos((i * Math.PI) / 8), c + radius * Math.sin((i * Math.PI) / 8)].map((n) => n.toFixed(2));
-  });
-const STAR = `polygon(${starPoints(50, 50).map(([x, y]) => `${x}% ${y}%`).join(',')})`;
 const CORE = starShape(8, 50, 0.7654);
 
 /** Uchli ravoq: eni foizda, balandligi --crown bilan, shuning uchun eshik har qanday uzunlikda buzilmaydi */
@@ -31,34 +26,12 @@ const ARCH = (() => {
   return `polygon(0 100%, ${points.map(([x, y]) => `${x.toFixed(2)}% calc(var(--crown) * ${y.toFixed(4)})`).join(', ')}, 100% 100%)`;
 })();
 
-/* Devor koshinlari. Ranglar o'rtadagi eshikka nisbatan simmetrik, qatorlari ravoq kabi burchak hosil qiladi. */
-const COLUMNS = 21;
-const ROWS = 15;
-const GLAZES = [
+const GLAZES: Glaze[] = [
   { rest: '#1C3A94', gem: '#17A3A0', lit: '#17A3A0', ink: '#F4F7FB' },
   { rest: '#14235C', gem: '#3158CC', lit: '#3158CC', ink: '#F4B942' },
   { rest: '#2443A8', gem: '#F4F7FB', lit: '#F4F7FB', ink: '#2443A8' },
   { rest: '#14235C', gem: '#F4B942', lit: '#F4B942', ink: '#14235C' },
 ];
-const TILES = Array.from({ length: COLUMNS * ROWS }, (_, i) => {
-  const side = Math.abs((i % COLUMNS) - (COLUMNS - 1) / 2);
-  const row = Math.floor(i / COLUMNS);
-  return { glaze: GLAZES[(side + row) % GLAZES.length], far: Math.hypot(side, row - 2) };
-});
-
-/** Koshin devor: lit oshgani sari eshikdan boshlab yonadi, kursor tekkan koshin buriladi */
-function Wall({ lit }: { lit: number }) {
-  return (
-    <div aria-hidden="true" className="a-wall fixed inset-0 overflow-hidden">
-      <div className="a-tiles">
-        {TILES.map(({ glaze, far }, i) => {
-          const on = lit > 0 && far <= 2 + lit * 1.1;
-          return <span key={i} className="a-tile" style={{ '--a': on ? glaze.lit : glaze.rest, '--b': on ? glaze.ink : glaze.gem, '--wait': `${(far * 0.05).toFixed(2)}s` } as CSSProperties} />;
-        })}
-      </div>
-    </div>
-  );
-}
 
 const authStyles = `
 .a-star { clip-path: ${STAR}; }
@@ -66,11 +39,6 @@ const authStyles = `
 .a-layer path { transition: d .8s ${EASE}, fill .5s ease; }
 .a-grow { transform-box: view-box; transform-origin: 200px 200px; }
 
-.a-tiles { --size: max(66px, 5vw); position: absolute; top: 0; left: 50%; display: grid; grid-template-columns: repeat(${COLUMNS}, var(--size)); transform: translateX(-50%); }
-@media (min-width: 640px) { .a-tiles { --size: max(104px, 5vw); } }
-.a-tile { position: relative; aspect-ratio: 1; clip-path: ${STAR}; background: var(--a); scale: .95; transition: background-color .7s ease, rotate 1.4s ${EASE}; }
-.a-tile::after { content: ''; position: absolute; inset: 27%; clip-path: ${STAR}; background: var(--b); rotate: 22.5deg; transition: background-color .7s ease; }
-.a-tile:hover { rotate: 90deg; transition-duration: .7s, .25s; }
 
 .a-door { --crown: 176px; --gem: 150px; }
 @media (min-width: 640px) { .a-door { /* past ekranda naqsh kichrayadi, tugma ko'rinib turadi */ --gem: clamp(104px, 32svh - 142px, 196px); --crown: calc(var(--gem) + 40px); } }
@@ -89,7 +57,6 @@ const authStyles = `
 .a-dot.is-on { background: #17A3A0; transform: rotate(45deg) scale(1.15); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .a-tile { animation: a-tile .9s ${EASE} var(--wait) backwards; }
   .a-door { animation: a-rise 1s ${EASE} backwards; }
   .a-doors { animation: a-show .2s ease backwards; }
   .a-left { animation: a-left 1.1s cubic-bezier(.6, 0, .2, 1) both; }
@@ -103,11 +70,10 @@ const authStyles = `
   .a-hello { animation: a-rise .8s ${EASE} 1s both; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .a-layer, .a-layer path, .a-tick, .a-dot, .a-input, .a-tile, .a-tile::after, .a-tile:hover { transition: none; }
+  .a-layer, .a-layer path, .a-tick, .a-dot, .a-input { transition: none; }
   .a-leaf { display: none; }
 }
 @keyframes a-rise { from { opacity: 0; transform: translateY(28px); } }
-@keyframes a-tile { from { opacity: 0; transform: scale(.2) rotate(-90deg); } }
 @keyframes a-show { from { opacity: 0; } }
 @keyframes a-left { to { transform: perspective(1400px) rotateY(-96deg); } }
 @keyframes a-right { to { transform: perspective(1400px) rotateY(96deg); } }
@@ -165,8 +131,8 @@ export function AuthLayout({ title, subtitle, children, seed = '', typed = 0, li
   return (
     <div className="premium min-h-screen" style={{ background: '#0B1338' }}>
       <style>{authStyles}</style>
-      <Wall lit={welcome ? 10 : lit} />
-      <div className="relative z-20"><Header /></div>
+      <TileWall glazes={GLAZES} lit={welcome ? 10 : lit} />
+      <Header />
 
       {/* Devor koshinlari kursorni sezishi uchun bo'sh joy bosilmaydigan qilingan */}
       <main className="pointer-events-none relative z-10 flex justify-center pt-6 sm:px-6 sm:pt-8">
