@@ -7,7 +7,7 @@ export const H = 840;
 export const SCALE = 2;
 const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
-export interface CertificateData { name: string; course: string; about: string; instructor: string; date: string; /** Ravoq ostidagi yozuv: seriya yoki "Namuna" */ badge: string }
+export interface CertificateData { name: string; course: string; about: string; date: string; /** Ravoq ostidagi yozuv: seriya yoki "Namuna" */ badge: string }
 
 const LAPIS = '#14235C';
 const SAFFRON = '#F4B942';
@@ -176,8 +176,8 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   ctx.fillStyle = LAPIS;
   ctx.fillRect(left, 718, 300, 2);
   ctx.fillRect(left + 340, 718, 244, 2);
-  text(data.instructor || "O'quv markazi rahbari", 756, 24, 700, '#101B3F', 300);
-  text(data.instructor ? "O'qituvchi" : 'Imzo', 786, 20, 500, '#56617F', 300);
+  text('Erkinov Ziyodullo', 756, 24, 700, '#101B3F', 300);
+  text("O'quv markazi rahbari", 786, 20, 500, '#56617F', 300);
   ctx.fillStyle = '#101B3F';
   ctx.font = '700 24px Onest, system-ui, sans-serif';
   ctx.fillText(data.date, left + 340, 756);

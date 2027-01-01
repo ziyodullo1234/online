@@ -602,7 +602,7 @@ function Pattern({ name, step }: { name: string; step: number }) {
     let stale = false;
     void Promise.allSettled([500, 700, 800].map((w) => document.fonts.load(`${w} 32px Onest`))).then(() => {
       if (stale || !canvasRef.current) return;
-      drawCertificate(canvasRef.current, { name, course: DIRECTIONS[0].name, about: DIRECTIONS[0].about, instructor: '', date: formatDate(new Date().toISOString()), badge: 'Namuna' });
+      drawCertificate(canvasRef.current, { name, course: DIRECTIONS[0].name, about: DIRECTIONS[0].about, date: formatDate(new Date().toISOString()), badge: 'Namuna' });
     });
     return () => { stale = true; };
   }, [name]);

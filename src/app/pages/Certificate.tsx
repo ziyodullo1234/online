@@ -138,7 +138,7 @@ function Seal({ name }: { name: string }) {
 /** Kurs hali tugamagan: eshik ortida namuna turadi, har bir tugagan dars eshikni biroz ochadi */
 function NotYet({ name, course, about, done, total, to }: { name: string; course: string; about: string; done: number; total: number; to: string }) {
   const [open, setOpen] = useState(false);
-  const [, ref] = usePaper({ name, course, about, instructor: '', date: 'Kurs tugagan kun', badge: 'Namuna' });
+  const [, ref] = usePaper({ name, course, about, date: 'Kurs tugagan kun', badge: 'Namuna' });
   useEffect(() => { const id = window.setTimeout(() => setOpen(true), 60); return () => window.clearTimeout(id); }, []);
   const share = total ? done / total : 0;
 
@@ -192,7 +192,7 @@ export function Certificate() {
     if (claimable && !asked) void claimCertificate(courseId).finally(() => setAsked(true));
   }, [claimable, asked, courseId, claimCertificate]);
 
-  const [canvas, canvasRef] = usePaper(certificate && course ? { name: certificate.name, course: course.name, about: course.about, instructor: certificate.teacher, date: formatDate(certificate.issued_at), badge: formatSerial(certificate.serial) } : null);
+  const [canvas, canvasRef] = usePaper(certificate && course ? { name: certificate.name, course: course.name, about: course.about, date: formatDate(certificate.issued_at), badge: formatSerial(certificate.serial) } : null);
 
   if (!course) {
     return <MessagePage title="Sertifikat topilmadi" text="Bunday kurs yo'q yoki havola eskirgan." to="/courses" action="Kurslarni ko'rish" />;
