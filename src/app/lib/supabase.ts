@@ -3,8 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 // Supabase > Project Settings > API Keys sahifasidan olinadi.
 // Bu ikkalasi ochiq turishi mumkin: nima ko'rinishini bazadagi RLS qoidalari hal qiladi.
 // DIQQAT: "secret" yoki "service_role" kalitni bu yerga ham, .env ga ham HECH QACHON yozmang.
-const PROJECT_URL = '';
-const PUBLISHABLE_KEY = '';
+const PROJECT_URL = 'https://itazedguodtkvwttombg.supabase.co';
+const PUBLISHABLE_KEY = 'sb_publishable_3lSaiY1bJt9HcM6ktTxd3g_KmuS6CH1';
 
 const url = import.meta.env.VITE_SUPABASE_URL || PROJECT_URL;
 const key = import.meta.env.VITE_SUPABASE_KEY || PUBLISHABLE_KEY;
