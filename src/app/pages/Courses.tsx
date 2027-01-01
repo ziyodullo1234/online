@@ -1,6 +1,9 @@
-import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
+import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
-import { Pause, Phone, Play } from 'lucide-react';
+import { ArrowRight, Pause, Phone, Play } from 'lucide-react';
+import { formatPrice } from '../components/courseMeta';
+import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
 import { useCatalog } from '../context/CatalogContext';
 import '../styles/premium.css';
@@ -203,30 +206,41 @@ const showStyles = `
 .c-pick svg { transition: transform .6s ${EASE}; }
 .c-pick[aria-pressed='true'] svg { transform: rotate(-45deg); }
 
-.c-row { isolation: isolate; transition: color .35s ease; }
-.c-row::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 1.25rem; background: var(--room); clip-path: circle(0 at 3.4rem 50%); transition: clip-path .7s ${EASE}; }
-.c-row .s-star { transition: transform .8s ${EASE}; }
-.c-row small { color: #56617F; transition: color .35s ease; }
-.c-row em { transition: background-color .35s ease, color .35s ease; }
-.c-row:focus-visible { outline: 3px solid #2443A8 !important; outline-offset: 2px; }
+/* Koshinlar: har kurs o'z rangida, naqshi nomidan chiqqan */
+.c-wall { grid-auto-rows: clamp(216px, 56vw, 250px); grid-auto-flow: dense; }
+@media (min-width: 640px) { .c-wall { grid-auto-rows: 300px; } }
+.c-tile { background: var(--room); color: var(--ink); contain: paint; transition: border-radius .7s ${EASE}; }
+/* Nom koshinning eniga sig'adigan eng katta o'lchamda turadi */
+.c-cell { container-type: inline-size; }
+.c-title { font-size: min(2.25rem, (100cqw - 2.25rem) / (var(--long) * .6)); }
+.c-cell.is-wide .c-title { font-size: min(3.75rem, (58cqw - 1.25rem) / (var(--long) * .6)); }
+.c-tile .course-rosette { transition: transform 1.4s ${EASE}; }
+.c-mark, .c-more > svg { transition: transform .7s ${EASE}; }
+.c-tile:focus-visible { outline: 4px solid #14235C !important; outline-offset: 3px; }
 @media (hover: hover) {
-  .c-row:hover { color: var(--ink); }
-  .c-row:hover::before { clip-path: circle(130% at 3.4rem 50%); }
-  .c-row:hover .s-star { transform: rotate(90deg) scale(1.1); }
-  .c-row:hover small { color: var(--ink); }
-  .c-row:hover em { background: var(--ink); color: var(--room); }
+  .c-tile:hover { border-radius: 2.75rem; }
+  .c-tile:hover .course-rosette { transform: rotate(60deg) scale(1.12); }
+  .c-tile:hover .c-mark { transform: scale(1.14); }
+  .c-tile:hover .c-more > svg { transform: translateX(6px); }
 }
+.c-goal { transition: background-color .3s ease, color .3s ease; }
+::view-transition-group(*) { animation-duration: .6s; animation-timing-function: ${EASE}; }
 @media (prefers-reduced-motion: no-preference) {
   /* Yulduzlar eshik ochilib bo'lgach aylanadi, shunda ochilish silliq o'tadi */
   .c-spin { animation: s-spin 60s linear 1.9s infinite; will-change: transform; }
   .c-spin.is-back { animation-duration: 44s; animation-direction: reverse; }
   .c-stage.is-shut .c-spin { animation: none; }
   .c-leaf, .c-seal, .c-emblem { will-change: transform; }
+  @supports (animation-timeline: view()) {
+    .c-tile .course-rosette-layer > g { transform-origin: 200px 200px; animation: c-wind linear both; animation-timeline: view(); }
+    .c-tile .course-rosette-layer:nth-child(even) > g { animation-direction: reverse; }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .c-doors { display: none; }
-  .c-stage *, .c-row, .c-row * , .c-row::before { transition: none !important; }
+  .c-stage *, .c-tile, .c-tile * { transition: none !important; }
 }
+@keyframes c-wind { from { transform: rotate(-50deg); } to { transform: rotate(50deg); } }
 `;
 
 const SHUT_MS = 560;
@@ -332,8 +346,7 @@ function Showcase() {
         <div aria-hidden="true" className="relative min-h-[190px] [perspective:1100px] lg:order-last">
           <div className="c-emblem absolute left-1/2 top-1/2 h-0 w-0">
             <div className="absolute left-1/2 top-1/2 flex h-[min(68vw,34svh)] w-[min(68vw,34svh)] -translate-x-1/2 -translate-y-1/2 items-center justify-center lg:h-[min(40vw,66svh)] lg:w-[min(40vw,66svh)]">
-              <span className="s-star c-spin absolute -inset-[32%] opacity-[.07]" style={{ background: course.ink }} />
-              <span className="s-star c-spin is-back absolute -inset-[8%] opacity-[.11]" style={{ background: course.ink }} />
+              <span className="c-spin absolute -inset-[38%]"><CourseRosette key={course.id} name={course.name} className="h-full w-full" depth={5} /></span>
               <span className="s-star absolute inset-[14%]" style={{ background: course.ink }} />
               <span className="relative h-[34%] w-[34%]" style={{ color: course.room }}><Logo direction={course} className="h-full w-full" /></span>
             </div>
@@ -385,8 +398,81 @@ function Showcase() {
   );
 }
 
+/* ---------- Hamma kurslar: rangli koshinlar devori ---------- */
+
+const GOALS = [
+  { id: 'hammasi', name: 'Hammasi', courses: null },
+  { id: 'sayt', name: 'Sayt yasash', courses: ['html-css', 'javascript', 'react', 'typescript', 'figma'] },
+  { id: 'server', name: 'Server va baza', courses: ['python', 'django', 'nodejs', 'postgresql'] },
+  { id: 'ilova', name: 'Mobil ilova', courses: ['flutter', 'figma'] },
+  { id: 'kundalik', name: 'Ish va til', courses: ['excel', 'ingliz-tili'] },
+] as const;
+
+/** Keng koshinlar qatorlarni bo'sh joysiz to'ldiradi: 4 ustunda ham, telefondagi 2 ustunda ham */
+const isWide = (index: number, total: number) => {
+  if (total === 12) return [0, 5, 6, 11].includes(index);
+  const wide = (4 - (total % 4)) % 4;
+  return wide > 0 && (index === 0 || index > total - wide);
+};
+
+function Wall() {
+  const { link, isOpen, course, lessons } = useCatalog();
+  const [goal, setGoal] = useState<(typeof GOALS)[number]['id']>('hammasi');
+  const shown = useMemo(() => {
+    const ids = GOALS.find((g) => g.id === goal)!.courses as readonly string[] | null;
+    const list = ids ? ids.flatMap((id) => DIRECTIONS.filter((d) => d.id === id)) : DIRECTIONS;
+    // Darsi bor kurslar oldinda turadi
+    return [...list].sort((a, b) => Number(isOpen(b.id)) - Number(isOpen(a.id)));
+  }, [goal, isOpen]);
+
+  const choose = (id: typeof goal) => {
+    // Koshinlar sakramaydi, yangi joyiga surilib boradi
+    if (!document.startViewTransition || prefersReducedMotion()) setGoal(id);
+    else document.startViewTransition(() => flushSync(() => setGoal(id)));
+  };
+
+  return (
+    <section aria-labelledby="all-title" className="bg-[#F4F7FB] text-[#101B3F]">
+      <div className="mx-auto max-w-[1360px] px-4 py-16 sm:px-10 lg:py-24 2xl:max-w-[1600px]">
+        <h2 id="all-title" className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Nimani o'rganmoqchisiz?</h2>
+        <div role="group" aria-label="Yo'nalish" className="c-dial -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0 lg:mt-8">
+          {GOALS.map((g) => (
+            <button key={g.id} type="button" aria-pressed={goal === g.id} onClick={() => choose(g.id)} className={`c-goal h-12 shrink-0 rounded-full px-6 text-lg font-bold ${goal === g.id ? 'bg-[#14235C] text-white' : 'bg-[#DCE5F5] hover:bg-[#C3D1EE]'}`}>{g.name}</button>
+          ))}
+        </div>
+        <ul className="c-wall mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-8 lg:grid-cols-4">
+          {shown.map((d, i) => {
+            const wide = isWide(i, shown.length);
+            const open = isOpen(d.id);
+            const price = course(d.id)?.price ?? null;
+            const count = lessons(d.id).length;
+            const facts = [open && count ? `${count} ta dars` : '', price === null ? '' : price === 0 ? 'bepul' : formatPrice(price)].filter(Boolean).join(', ');
+            return (
+              <li key={d.id} className={`c-cell ${wide ? 'is-wide col-span-2' : ''}`} style={{ viewTransitionName: `kurs-${d.id}` } as CSSProperties}>
+                <Link to={link(d.id)} aria-label={`${d.name}: ${d.about}. ${facts ? `${facts}. ` : ''}${open ? "Darslarni ko'rish" : 'Tez orada. Ertaroq yozilish'}`} className="c-tile relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-4 sm:p-6" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
+                  <span aria-hidden="true" className={`pointer-events-none absolute aspect-square ${wide ? '-right-[6%] top-1/2 w-[62%] -translate-y-1/2 sm:w-[56%]' : '-right-[30%] -top-[22%] w-[108%]'}`}>
+                    <CourseRosette name={d.name} className="h-full w-full" depth={6} />
+                    <span className="s-star absolute inset-[27%]" style={{ background: d.room }} />
+                    <span className="c-mark absolute inset-0 flex items-center justify-center"><Logo direction={d} className={wide ? 'h-[27%] w-[27%]' : 'h-[24%] w-[24%]'} /></span>
+                  </span>
+                  <span className="relative text-[15px] font-bold sm:text-lg">{open ? 'Ochiq' : 'Tez orada'}</span>
+                  <span className={`relative ${wide ? 'max-w-[56%]' : ''}`}>
+                    <span className="c-title block whitespace-nowrap font-extrabold leading-[1.02] tracking-[-0.04em]" style={{ '--long': d.name.length } as CSSProperties}>{d.name}</span>
+                    <span className="mt-1.5 block text-[15px] font-medium leading-snug sm:text-lg">{wide ? <><span className="sm:hidden">{d.about}</span><span className="hidden sm:inline lg:hidden xl:inline">{d.detail}</span><span className="hidden lg:inline xl:hidden">{d.about}</span></> : d.about}</span>
+                    {facts && <span className="mt-1 block text-[15px] font-bold leading-snug sm:text-lg">{facts}</span>}
+                    <span className="c-more mt-2.5 flex items-center gap-2 text-[15px] font-bold sm:mt-3 sm:text-lg">{open ? 'Darslar' : 'Yozilish'}<ArrowRight aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} /></span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 export function Courses() {
-  const { link, isOpen } = useCatalog();
   return (
     <div className="premium">
       <style>{soonStyles}{showStyles}</style>
@@ -394,28 +480,7 @@ export function Courses() {
       <main>
         <Showcase />
 
-        <section aria-labelledby="all-title" className="bg-[#F4F7FB] text-[#101B3F]">
-          <div className="mx-auto max-w-[1360px] px-2 py-16 sm:px-6 lg:py-24 2xl:max-w-[1600px]">
-            <h2 id="all-title" className="px-3 text-4xl font-extrabold tracking-[-0.03em] sm:px-4 md:text-6xl">Barcha {DIRECTIONS.length} ta kurs</h2>
-            <ul className="mt-8 grid gap-x-6 lg:mt-12 lg:grid-cols-2">
-              {DIRECTIONS.map((d) => (
-                <li key={d.id}>
-                  <Link to={link(d.id)} aria-label={`${d.name}: ${d.about}. ${isOpen(d.id) ? "Darslarni ko'rish" : 'Ertaroq yozilish'}`} className="c-row relative flex items-center gap-4 rounded-[1.25rem] px-3 py-3 sm:gap-6 sm:px-4 sm:py-4" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
-                    <span aria-hidden="true" className="relative flex h-16 w-16 shrink-0 items-center justify-center sm:h-20 sm:w-20" style={{ color: d.ink }}>
-                      <span className="s-star absolute inset-0" style={{ background: d.room }} />
-                      <Logo direction={d} className="relative h-7 w-7 sm:h-9 sm:w-9" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-xl font-extrabold leading-tight tracking-tight sm:text-3xl">{d.name}</span>
-                      <small className="mt-0.5 block text-[15px] leading-snug sm:text-lg">{d.about}</small>
-                    </span>
-                    <em className="flex h-11 shrink-0 items-center rounded-full bg-[#F4B942] px-4 text-[15px] font-bold not-italic text-[#101B3F] sm:h-12 sm:px-6 sm:text-base">{isOpen(d.id) ? 'Darslar' : 'Yozilish'}</em>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
+        <Wall />
 
       <section aria-labelledby="contact-title" className="relative overflow-hidden bg-[#F4B942] text-[#101B3F]">
         <div aria-hidden="true" className="s-tiles" style={{ backgroundImage: BAND }} />

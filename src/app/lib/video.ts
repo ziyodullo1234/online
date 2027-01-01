@@ -26,10 +26,10 @@ export async function prepareVideo(file: File, onProgress: (part: number) => voi
 
   if (file.size <= MAX_FILE && ['video/mp4', 'video/webm'].includes(file.type) && codec && PLAYABLE.includes(codec)) return file;
 
-  const bitrate = Math.min(1_600_000, Math.floor((target * 8 * 0.94) / Math.max(1, duration)) - AUDIO_BITRATE);
+  const bitrate = Math.min(3_000_000, Math.floor((target * 8 * 0.94) / Math.max(1, duration)) - AUDIO_BITRATE);
   if (bitrate < MIN_VIDEO_BITRATE) throw new VideoError('too_long');
-  // Qisqa tomoni 720 dan oshmaydi, juft songa yaxlitlanadi
-  const scale = Math.min(1, (bitrate < 260_000 ? 540 : 720) / Math.min(width, height));
+  // Qisqa videoda joy yetadi: 1080 da qoladi, kod va jadvaldagi mayda yozuv tiniq chiqadi. Uzunroqlari 720.
+  const scale = Math.min(1, (bitrate < 260_000 ? 540 : bitrate < 2_000_000 ? 720 : 1080) / Math.min(width, height));
   const size = { width: Math.round((width * scale) / 2) * 2, height: Math.round((height * scale) / 2) * 2 };
   const quality = new Quality({ bitrate });
   // H.264 va AAC hamma telefonda ochiladi; kompyuterda ular bo'lmasa, VP9 va Opus

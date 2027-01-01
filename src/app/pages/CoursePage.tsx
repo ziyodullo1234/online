@@ -1,15 +1,15 @@
-import { CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
+import { CSSProperties, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Check, Lock, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatPrice } from '../components/courseMeta';
 import { Header } from '../components/Header';
 import { MessagePage } from '../components/MessagePage';
+import { FilePlayer, YoutubePlayer } from '../components/VideoPlayer';
 import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
 import { LessonVideo, supabase } from '../lib/supabase';
-import { videoUrl } from '../lib/video';
 import { DIRECTIONS, Logo } from './Courses';
 import '../styles/premium.css';
 
@@ -40,45 +40,6 @@ const styles = `
 @keyframes l-in { from { opacity: 0; transform: translateY(32px); } }
 @keyframes l-turn { to { transform: rotate(360deg); } }
 `;
-
-/** Kompyuterdan yuklangan video. Havola vaqtincha: muddati tugasa, to'xtagan joyidan yangisi bilan davom etadi. */
-function FilePlayer({ path, title }: { path: string; title: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const time = useRef(0);
-  const retried = useRef(0);
-
-  const load = useCallback(async () => {
-    const next = await videoUrl(path);
-    if (next) setUrl(next);
-    else setFailed(true);
-  }, [path]);
-  useEffect(() => { void load(); }, [load]);
-
-  const onError = () => {
-    // Bir daqiqa ichida ikkinchi marta xato bersa, demak muammo havolada emas
-    if (Date.now() - retried.current < 60_000) return setFailed(true);
-    retried.current = Date.now();
-    void load();
-  };
-
-  if (failed || !url) {
-    return (
-      <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-5 text-center text-lg font-bold sm:text-2xl">
-        {failed ? 'Video ochilmadi' : 'Video yuklanmoqda'}
-        {failed && <button type="button" onClick={() => { setFailed(false); setUrl(null); void load(); }} className="l-go is-flip h-12 rounded-full px-6 text-lg">Qayta urinish</button>}
-      </div>
-    );
-  }
-  return (
-    <video
-      src={url} title={title} controls playsInline preload="metadata" controlsList="nodownload" onContextMenu={(e) => e.preventDefault()}
-      onLoadedMetadata={(e) => { if (time.current) e.currentTarget.currentTime = time.current; }}
-      onTimeUpdate={(e) => { if (e.currentTarget.currentTime) time.current = e.currentTarget.currentTime; }}
-      onError={onError} className="absolute inset-0 h-full w-full bg-black object-contain"
-    />
-  );
-}
 
 export function CoursePage() {
   const { courseId = '' } = useParams<{ courseId: string }>();
@@ -169,13 +130,13 @@ export function CoursePage() {
             <section id="dars" aria-label="Dars" className="scroll-mt-20">
               <div className="l-panel relative aspect-video overflow-hidden rounded-3xl">
                 {video?.file_path ? (
-                  <FilePlayer key={video.file_path} path={video.file_path} title={lesson.title} />
-                ) : video ? (
-                  <iframe
-                    key={video.youtube_id} title={lesson.title} className="absolute inset-0 h-full w-full"
-                    src={`https://www.youtube-nocookie.com/embed/${video.youtube_id}?rel=0`}
-                    allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
+                  <FilePlayer
+                    key={video.file_path} path={video.file_path} course={direction.name} number={index + 1} title={lesson.title}
+                    next={next && { title: next.title, open: () => open(next.id) }}
+                    finish={user && !isDone(lesson.id) ? <button type="button" disabled={saving} onClick={() => void toggleDone()} className="l-go is-flip flex h-12 items-center gap-2 rounded-full px-6 text-base font-bold sm:h-14 sm:text-lg"><Check aria-hidden="true" className="h-5 w-5" strokeWidth={3} />{next ? "Tugatdim, keyingisiga o'tish" : 'Darsni tugatdim'}</button> : undefined}
                   />
+                ) : video ? (
+                  <YoutubePlayer key={video.youtube_id} id={video.youtube_id!} course={direction.name} number={index + 1} title={lesson.title} />
                 ) : (
                   <div className="absolute inset-0 flex items-center justify-center p-5 text-center" role="status">
                     <span aria-hidden="true" className="l-star l-turn absolute h-[150%] w-[85%] opacity-10" style={{ background: 'var(--room)' }} />
