@@ -46,30 +46,52 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   base();
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, W, H);
-
-  // O'ngdagi peshtoq va uning koshinlari
-  const ax = 764;
-  const aw = 360;
-  const cx = ax + aw / 2;
-  archPath(ctx, ax, 56, aw, H);
-  ctx.fillStyle = LAPIS;
-  ctx.fill();
-  ctx.save();
-  archPath(ctx, ax + 16, 78, aw - 32, H);
-  ctx.clip();
-  ctx.fillStyle = '#1A2A6B';
-  ctx.fillRect(ax, 0, aw, H);
-  for (let row = 0; row < 13; row++) {
-    for (let col = -3; col <= 3; col++) {
-      drawStar(ctx, cx + col * 64, 72 + row * 64, 31, '#2443A8');
-      drawStar(ctx, cx + col * 64, 72 + row * 64, 12, '#1A2A6B');
+  // Oq tomonda zo'rg'a sezilib turadigan bosma naqsh
+  for (let row = 0; row < 10; row++) {
+    for (let col = 0; col < 8; col++) {
+      drawStar(ctx, 46 + col * 96, 36 + row * 96, 46, '#F4F7FD');
+      drawStar(ctx, 46 + col * 96, 36 + row * 96, 18, '#FFFFFF');
     }
   }
+
+  // O'ng tomon: koshinli devor, uning ichida to'q ko'k ravoq. Muhr markazi bosh sahifadagi namunaga ham bog'liq.
+  const cx = 944;
+  const wall = 700;
+  const mosaic = (fill: string, gems: string[]) => {
+    for (let row = 0; row < 14; row++) {
+      for (let col = -4; col <= 4; col++) {
+        drawStar(ctx, cx + col * 64, 12 + row * 64, 31, fill);
+        drawStar(ctx, cx + col * 64, 12 + row * 64, 12, gems[Math.abs(col + row * 2) % gems.length]);
+      }
+    }
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(wall, 0, W - wall, H);
+  ctx.clip();
+  ctx.fillStyle = LAPIS;
+  ctx.fillRect(wall, 0, W - wall, H);
+  mosaic('#2F56C8', [SAFFRON, '#FFFFFF', '#1FB5B0']);
+  const ax = 722;
+  const aw = 444;
+  archPath(ctx, ax, 36, aw, H + 20);
+  ctx.fillStyle = '#101B4D';
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  mosaic('#1A2A6B', ['#101B4D']);
   ctx.restore();
-  archPath(ctx, ax + 16, 78, aw - 32, H + 20);
+  archPath(ctx, ax, 36, aw, H + 20);
   ctx.strokeStyle = SAFFRON;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 7;
   ctx.stroke();
+  archPath(ctx, ax + 14, 54, aw - 28, H + 20);
+  ctx.strokeStyle = '#5E78D6';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = SAFFRON;
+  ctx.fillRect(wall - 6, 0, 6, H);
 
   // Muhr: ismdan chiqqan shaxsiy naqsh, profildagi bilan bir xil shakl
   const cy = 430;
@@ -83,7 +105,7 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   const size = 212 / 200;
   base();
   ctx.beginPath();
-  ctx.arc(cx, cy, 222, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 214, 0, Math.PI * 2);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   makeLayers(data.name).forEach((layer, i) => {
@@ -104,19 +126,19 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   ctx.font = '800 36px Onest, system-ui, sans-serif';
   ctx.fillText(initials, cx, cy + 13);
 
-  // Raqam peshtoq ostida
-  ctx.fillStyle = LAPIS;
+  // Raqam ravoq ostida
+  ctx.fillStyle = SAFFRON;
   ctx.beginPath();
-  ctx.roundRect(cx - 92, 716, 184, 68, 34);
+  ctx.roundRect(cx - 104, 704, 208, 68, 34);
   ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = '700 26px Onest, system-ui, sans-serif';
-  ctx.fillText(data.badge, cx, 759);
+  ctx.fillStyle = '#101B3F';
+  ctx.font = '800 27px Onest, system-ui, sans-serif';
+  ctx.fillText(data.badge, cx, 748);
   ctx.textAlign = 'left';
 
   // Chap tomon: matn
   const left = 72;
-  const width = 650;
+  const width = 584;
   const text = (value: string, y: number, px: number, weight: number, color: string, max = width) => {
     let fitted = px;
     do ctx.font = `${weight} ${fitted}px Onest, system-ui, sans-serif`; while (ctx.measureText(value).width > max && --fitted > 14);
@@ -134,7 +156,7 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   ctx.fillText("Erkinov O'quv markazi", left + 70, 108);
 
   ctx.letterSpacing = '-4px';
-  text('Sertifikat', 268, 108, 800, LAPIS);
+  text('Sertifikat', 272, 118, 800, LAPIS);
   ctx.letterSpacing = '0px';
   text('Ushbu sertifikat bilan taqdirlanadi', 336, 24, 500, '#56617F');
   ctx.letterSpacing = '-1.5px';
@@ -152,15 +174,15 @@ export function drawCertificate(canvas: HTMLCanvasElement, data: CertificateData
   // Imzo va sana
   ctx.fillStyle = LAPIS;
   ctx.fillRect(left, 718, 300, 2);
-  ctx.fillRect(left + 350, 718, 250, 2);
+  ctx.fillRect(left + 340, 718, 244, 2);
   text(data.instructor || "O'quv markazi rahbari", 756, 24, 700, '#101B3F', 300);
   text(data.instructor ? "O'qituvchi" : 'Imzo', 786, 20, 500, '#56617F', 300);
   ctx.fillStyle = '#101B3F';
   ctx.font = '700 24px Onest, system-ui, sans-serif';
-  ctx.fillText(data.date, left + 350, 756);
+  ctx.fillText(data.date, left + 340, 756);
   ctx.fillStyle = '#56617F';
   ctx.font = '500 20px Onest, system-ui, sans-serif';
-  ctx.fillText('Berilgan sana', left + 350, 786);
+  ctx.fillText('Berilgan sana', left + 340, 786);
 }
 
 export const formatDate = (iso: string) => {
