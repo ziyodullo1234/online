@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
+import { useDraft } from '../lib/draft';
 import { LoginResult, nextPath, useAuth } from '../context/AuthContext';
 
 const EMAIL_KEY = 'lms_email';
@@ -20,7 +21,7 @@ const savedEmail = () => {
 };
 
 export function Login() {
-  const [email, setEmail] = useState(savedEmail);
+  const [email, setEmail] = useDraft<string>('kirish-email', savedEmail());
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(() => Boolean(savedEmail()));
   const [isLoading, setIsLoading] = useState(false);

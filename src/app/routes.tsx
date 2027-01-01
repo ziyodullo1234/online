@@ -2,6 +2,7 @@ import { ComponentType } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { NotFound } from './components/MessagePage';
 import { Waiting } from './components/Waiting';
+import { keepScroll } from './lib/keepScroll';
 import { Home } from './pages/Home';
 import { Courses } from './pages/Courses';
 
@@ -38,6 +39,8 @@ export const router = createBrowserRouter([
   // Ro'yxatda yo'q har qanday manzil shu yerga tushadi. Doim oxirida tursin.
   { path: '*', Component: NotFound },
 ]);
+
+keepScroll();
 
 // Brauzer bo'shagach qolgan sahifalarni oldindan oladi: bosilganda kutish bo'lmaydi
 let warming = false;

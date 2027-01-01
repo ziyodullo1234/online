@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { sessionStore } from './sessionStore';
 
 // Supabase > Project Settings > API Keys sahifasidan olinadi.
 // Bu ikkalasi ochiq turishi mumkin: nima ko'rinishini bazadagi RLS qoidalari hal qiladi.
@@ -13,7 +14,7 @@ export { url as projectUrl, key as publishableKey };
 
 /** false bo'lsa server hali ulanmagan: sahifalar ochiladi, lekin kirish va yozilish ishlamaydi */
 export const connected = Boolean(url && key);
-export const supabase = createClient(url || 'http://localhost', key || 'ulanmagan');
+export const supabase = createClient(url || 'http://localhost', key || 'ulanmagan', { auth: { storage: sessionStore } });
 
 export interface CourseState { id: string; price: number | null; teacher: string; is_open: boolean; is_complete: boolean; video_count: number }
 export interface Lesson { id: string; course_id: string; title: string; position: number; is_free: boolean }

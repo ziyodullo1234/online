@@ -5,6 +5,7 @@ import { ArrowRight, Lock, Pause, Phone, Play } from 'lucide-react';
 import { formatPrice } from '../components/courseMeta';
 import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
+import { useDraft } from '../lib/draft';
 import { Access, useCatalog } from '../context/CatalogContext';
 import '../styles/premium.css';
 
@@ -293,10 +294,11 @@ function Showcase() {
   const count = DIRECTIONS.length;
   const stageRef = useRef<HTMLElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
-  const [picked, setPicked] = useState(0); // terishda belgilangani: eshik yopilishini kutmaydi
+  const [chosen, keep] = useDraft<number>('kurs', 0); // odam o'zi tanlagani
+  const [active, setActive] = useState(chosen % count);
+  const [picked, setPicked] = useState(chosen % count); // terishda belgilangani: eshik yopilishini kutmaydi
   const [shut, setShut] = useState(() => !prefersReducedMotion());
-  const [playing, setPlaying] = useState(() => !prefersReducedMotion());
+  const [playing, setPlaying] = useState(() => !chosen && !prefersReducedMotion());
   const [resting, setResting] = useState(false);
   const [seen, setSeen] = useState(true);
   const timer = useRef(0);
@@ -325,6 +327,7 @@ function Showcase() {
 
   const choose = (index: number) => {
     setPlaying(false);
+    keep((index + count) % count);
     if (index !== picked) show(index);
   };
 
@@ -457,9 +460,9 @@ const isWide = (index: number, total: number) => {
 function Wall() {
   const { access } = useCatalog();
   const infoOf = useCourseInfo();
-  const [goal, setGoal] = useState<(typeof GOALS)[number]['id']>('hammasi');
+  const [goal, setGoal] = useDraft<(typeof GOALS)[number]['id']>('kurs-turi', 'hammasi');
   const shown = useMemo(() => {
-    const ids = GOALS.find((g) => g.id === goal)!.courses as readonly string[] | null;
+    const ids = (GOALS.find((g) => g.id === goal) ?? GOALS[0]).courses as readonly string[] | null;
     const list = ids ? ids.flatMap((id) => DIRECTIONS.filter((d) => d.id === id)) : DIRECTIONS;
     // O'quvchining o'z kurslari oldinda turadi
     return [...list].sort((a, b) => Number(access(b.id) !== 'locked') - Number(access(a.id) !== 'locked'));

@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { User as Account } from '@supabase/supabase-js';
 import { toast } from 'sonner';
+import { clearDrafts } from '../lib/draft';
 import { useLive } from '../lib/live';
 import { passwordProblem } from '../lib/password';
 import { CertificateRow, connected, Enrollment, supabase } from '../lib/supabase';
@@ -142,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) return error.code === 'invalid_credentials' ? 'wrong' : error.code === 'email_not_confirmed' ? 'unconfirmed' : 'failed';
         setWeakPassword(passwordProblem(password, email) !== null);
         await load(data.user);
+        clearDrafts();
         return 'ok';
       },
       register: async (name, email, phone, password) => {
@@ -150,9 +152,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (error) return error.code === 'user_already_exists' || error.code === 'email_exists' ? 'taken' : 'failed';
         if (!data.user || !data.session) return 'confirm';
         await load(data.user);
+        clearDrafts();
         return 'ok';
       },
       logout: async () => {
+        clearDrafts();
         accountId.current = null;
         setUser(null);
         setWeakPassword(false);

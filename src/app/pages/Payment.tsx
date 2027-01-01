@@ -4,6 +4,7 @@ import { Check, CreditCard, Phone, Smartphone } from 'lucide-react';
 import { Header } from '../components/Header';
 import { MessagePage } from '../components/MessagePage';
 import { PayCard, usePayCard } from '../components/PayCard';
+import { useDraft } from '../lib/draft';
 import { formatPrice } from '../components/courseMeta';
 import { Waiting } from '../components/Waiting';
 import { CourseRosette } from '../components/CourseRosette';
@@ -236,9 +237,9 @@ function PaymentForm({ courseId }: { courseId: string }) {
   const catalog = useCatalog();
   const navigate = useNavigate();
   // Yozib ulgurmagan bo'lsa, profildagi ism va raqam turadi
-  const [typedName, setName] = useState<string | null>(null);
-  const [typedPhone, setPhone] = useState<string | null>(null);
-  const [method, setMethod] = useState<MethodId>('click');
+  const [typedName, setName] = useDraft<string | null>(`tolov-ism-${courseId}`, null);
+  const [typedPhone, setPhone] = useDraft<string | null>(`tolov-telefon-${courseId}`, null);
+  const [method, setMethod] = useDraft<MethodId>(`tolov-usul-${courseId}`, 'click');
   const [agreed, setAgreed] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -296,6 +297,9 @@ function PaymentForm({ courseId }: { courseId: string }) {
     }
     setFailures(0);
     setEditing(false);
+    setName(null);
+    setPhone(null);
+    setMethod('click');
     // Summa serverdan qaytgan yozuvdan olinadi
     if (row.status === 'pending' && row.price && chosen.ready) {
       window.location.assign(checkoutUrl(method, row.price, String(row.order_no)));

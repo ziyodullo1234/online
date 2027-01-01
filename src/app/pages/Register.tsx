@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, Field, FormError, StepStars, SubmitButton, isEmail, welcomeDelay } from '../components/AuthLayout';
+import { useDraft } from '../lib/draft';
 import { MIN_PASSWORD, passwordProblem } from '../lib/password';
 import { nextPath, useAuth } from '../context/AuthContext';
 
@@ -22,10 +23,11 @@ const STEPS = [
 ];
 
 export function Register() {
-  const [step, setStep] = useState(0);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('+998 ');
+  // Sahifa yangilansa, parol faqat qayta yoziladi, qolgani joyida turadi
+  const [step, setStep] = useDraft<number>('royxat-qadam', 0);
+  const [name, setName] = useDraft<string>('royxat-ism', '');
+  const [email, setEmail] = useDraft<string>('royxat-email', '');
+  const [phone, setPhone] = useDraft<string>('royxat-telefon', '+998 ');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitted, setSubmitted] = useState(false);
