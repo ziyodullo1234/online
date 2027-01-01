@@ -35,7 +35,7 @@ const TERMS: Section[] = [
     title: 'Kurslar va darslar',
     text: [
       "Darslar onlayn o'tiladi. Ayrim darslar YouTube yoki Telegram'da ochiladi, u yerda shu xizmatlarning o'z qoidalari ham amal qiladi.",
-      "Kurslar yangilanib turadi: yangi darslar qo'shilishi, eskilari o'zgarishi mumkin. \"Tez orada\" deb yozilgan yo'nalishlar hali ochilmagan.",
+      "Kurslar yangilanib turadi: yangi darslar qo'shilishi, eskilari o'zgarishi mumkin. Yopiq kurs to'lov tasdiqlangach ochiladi.",
     ],
   },
   {

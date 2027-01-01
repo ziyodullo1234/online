@@ -18,7 +18,7 @@ interface Catalog {
   access: (id: string) => Access;
   /** Kursdagi videolar soni: admin yozgani, u kam bo'lsa yuklangan darslar */
   videos: (id: string) => number;
-  /** Ochiq kurs darslarga, yopig'i ertaroq yozilishga olib boradi */
+  /** Kurs sahifasi: ochig'ida darslar, yopig'ida narxi va qanday ochilishi */
   link: (id: string) => string;
   reload: () => Promise<void>;
 }
@@ -82,7 +82,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       },
       videos: (id) => Math.max(course(id)?.video_count ?? 0, lessons.filter((l) => l.course_id === id).length),
       lessons: (id) => lessons.filter((l) => l.course_id === id),
-      link: (id) => (isOpen(id) ? `/course/${id}` : `/payment/${id}`),
+      link: (id) => `/course/${id}`,
     };
   }, [courses, lessons, user, ready, failed, reload]);
 

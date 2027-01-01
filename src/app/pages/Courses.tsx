@@ -179,7 +179,7 @@ export function CourseGate({ direction, open }: { direction: Direction; open: bo
 /* ---------- Yopiq kurslar: to'lov va tasdiqdan keyin ochiladi ---------- */
 
 const ACCESS: Record<Access, { label: string; action: string; short: string }> = {
-  locked: { label: "To'lovdan keyin ochiladi", action: 'Joyni band qilish', short: 'Yozilish' },
+  locked: { label: "To'lovdan keyin ochiladi", action: 'Joyni band qilish', short: 'Batafsil' },
   unpaid: { label: "Joyingiz band. To'lov qiling, admin tasdiqlagach ochiladi", action: "To'lov qilish", short: "To'lash" },
   rejected: { label: 'Arizangiz tasdiqlanmadi', action: 'Qayta yuborish', short: 'Yozilish' },
   approved: { label: 'Tasdiqlandi, darslar qo\'shilmoqda', action: "Arizamni ko'rish", short: 'Arizam' },
@@ -189,18 +189,21 @@ const TILE_LABEL: Record<Access, string> = { locked: 'Yopiq', unpaid: "To'lov qi
 
 /** Kurs kartasi uchun hamma narsa: bosqich, havola, "40 ta video, 450 000 so'm" */
 function useCourseInfo() {
-  const { access, videos, course, link } = useCatalog();
+  const { access, videos, course, link, isOpen } = useCatalog();
   return (id: string) => {
     const state = access(id);
     const count = videos(id);
     const price = course(id)?.price ?? null;
     // Ro'yxati ochiq kursda avval videolar nomi va bepul darslar ko'rinadi, yozilish o'sha yerda
-    const listed = state === 'locked' && link(id).startsWith('/course/');
+    const listed = state === 'locked' && isOpen(id);
     return {
       state,
       action: listed ? "Videolar ro'yxati" : ACCESS[state].action,
       short: listed ? 'Videolar' : ACCESS[state].short,
-      to: state === 'open' || state === 'locked' ? link(id) : `/payment/${id}`,
+      tile: state === 'locked' && !listed ? "Kursni ko'rish" : listed ? "Videolar ro'yxati" : ACCESS[state].action,
+      // Koshin kurs sahifasini ochadi, katta tugma esa to'g'ri yozilishga olib boradi
+      page: state === 'open' || state === 'locked' ? link(id) : `/payment/${id}`,
+      to: state === 'open' || listed ? link(id) : `/payment/${id}`,
       count: count ? `${count} ta video` : '',
       price: price === null ? '' : price === 0 ? 'bepul' : formatPrice(price),
     };
@@ -491,7 +494,7 @@ function Wall() {
             const info = infoOf(d.id);
             return (
               <li key={d.id} className={`c-cell ${wide ? 'is-wide col-span-2' : ''}`} style={{ viewTransitionName: `kurs-${d.id}` } as CSSProperties}>
-                <Link to={info.to} aria-label={`${[`${d.name}: ${d.about}`, info.count, info.price, ACCESS[info.state].label, info.action].filter(Boolean).join('. ')}`} className="c-tile relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-4 sm:p-6" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
+                <Link to={info.page} aria-label={`${[`${d.name}: ${d.about}`, info.count, info.price, ACCESS[info.state].label, info.tile].filter(Boolean).join('. ')}`} className="c-tile relative flex h-full flex-col justify-between overflow-hidden rounded-3xl p-4 sm:p-6" style={{ '--room': d.room, '--ink': d.ink } as CSSProperties}>
                   <span aria-hidden="true" className={`pointer-events-none absolute aspect-square ${wide ? '-right-[6%] top-1/2 w-[62%] -translate-y-1/2 sm:w-[56%]' : '-right-[30%] top-0 -mt-[26%] w-[108%]'}`}>
                     <CourseRosette name={d.name} className="h-full w-full" depth={6} />
                     <span className="s-star absolute inset-[27%]" style={{ background: d.room }} />

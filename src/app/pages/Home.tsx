@@ -356,7 +356,7 @@ function Hero({ onShowCourses }: { onShowCourses: () => void }) {
             {CORE.map(([color, inset]) => <span key={inset} className="h-ring" style={{ background: color, '--in': `${inset}px` } as CSSProperties} />)}
             <span className="h-star absolute inset-[38px] bg-[#F4B942]" />
             <span className="relative text-[118px] font-extrabold leading-none tracking-[-0.05em]">{DIRECTIONS.length}</span>
-            <span className="relative text-[32px] font-bold leading-tight">ta yangi kurs</span>
+            <span className="relative text-[32px] font-bold leading-tight">ta kurs</span>
           </div>
           <div ref={scene.leavesRef} className="h-leaves">
             <span className="h-leaf is-left"><span className="h-knob right-3" /></span>
@@ -419,7 +419,7 @@ function GamesBand() {
       <div aria-hidden="true" className="h-layer" style={{ backgroundImage: GAME_WALL, backgroundSize: '96px 96px', backgroundPosition: 'center' }} />
       <div className={`${WRAP} relative grid items-center gap-12 py-20 lg:grid-cols-[1fr_1.35fr] lg:gap-16 lg:py-28`}>
         <div>
-          <h2 id="games-title" className="max-w-xl text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Kurslargacha miyangizni qizdiring</h2>
+          <h2 id="games-title" className="max-w-xl text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl 2xl:text-7xl">Darsdan oldin miyangizni qizdiring</h2>
           <p className="mt-5 max-w-md text-lg font-medium leading-relaxed md:text-xl">{GAMES.length} ta aqliy o'yin hozir ochiq va bepul. Rekord qo'ying, keyin uni yangilang.</p>
           <Link to="/games" className="mt-8 inline-flex h-16 items-center rounded-full bg-[#101B4D] px-9 text-lg font-bold text-white transition-colors duration-300 hover:bg-white hover:text-[#101B3F]">O'yinlarni ochish</Link>
         </div>
@@ -526,7 +526,7 @@ function Corridor() {
 function CorridorDoor({ direction: d, to, ready, order }: { direction: Direction; to: string; ready: boolean; order: number }) {
   return (
     <li className="h-item">
-      <Link to={to} aria-label={`${d.name}: ${d.about}. ${ready ? "Darslarni ko'rish" : 'Tez orada. Ertaroq yozilish'}`} className="h-door rounded-3xl text-center" style={{ '--room': d.room, '--ink': d.ink, animationDelay: `${Math.min(order, 5) * 0.07}s` } as CSSProperties}>
+      <Link to={to} aria-label={`${d.name}: ${d.about}. ${ready ? "Darslarni ko'rish" : "Kursni ko'rish"}`} className="h-door rounded-3xl text-center" style={{ '--room': d.room, '--ink': d.ink, animationDelay: `${Math.min(order, 5) * 0.07}s` } as CSSProperties}>
         <span aria-hidden="true" className="h-arch h-frame block h-[370px] px-2.5 pt-3.5 sm:h-[420px]">
           <span className="h-arch h-room relative block h-full overflow-hidden">
             <span className="absolute inset-x-0 top-[24%] flex flex-col items-center">
@@ -541,7 +541,7 @@ function CorridorDoor({ direction: d, to, ready, order }: { direction: Direction
           </span>
         </span>
         <span className="mt-4 block text-3xl font-extrabold tracking-[-0.03em]">{d.name}</span>
-        <span className="h-more mx-auto mt-3 flex h-12 w-fit items-center rounded-full bg-[#F4B942] px-7 text-base font-bold">{ready ? "Darslarni ko'rish" : 'Ertaroq yozilish'}</span>
+        <span className="h-more mx-auto mt-3 flex h-12 w-fit items-center rounded-full bg-[#F4B942] px-7 text-base font-bold">{ready ? "Darslarni ko'rish" : "Kursni ko'rish"}</span>
       </Link>
     </li>
   );
@@ -656,8 +656,6 @@ const FOOTER_LINKS = [['/courses', 'Kurslar'], ['/games', "O'yinlar"], ['/terms'
 
 export function Home() {
   const coursesRef = useRef<HTMLElement>(null);
-  const { course } = useCatalog();
-  const anyOpen = DIRECTIONS.some((d) => course(d.id)?.is_open);
 
   const showCourses = () => coursesRef.current?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 
@@ -683,7 +681,7 @@ export function Home() {
               <path d="M0 101V42C0 27 26 15 50 0C74 15 100 27 100 42V101Z" fill="#F4B942" />
             </svg>
             <div className="relative mx-auto flex max-w-5xl flex-col items-center px-5 pb-20 pt-44 text-center md:pb-28 md:pt-72">
-              <h2 className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl">{anyOpen ? "Savolingiz bormi? Qo'ng'iroq qiling" : "Kurslar qachon ochilishini so'rang"}</h2>
+              <h2 className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] md:text-6xl">Savolingiz bormi? Qo'ng'iroq qiling</h2>
               <a href={TEL} className="mt-8 whitespace-nowrap text-[clamp(2rem,8vw,6.5rem)] font-extrabold leading-tight tracking-[-0.04em] tabular-nums">{PHONE}</a>
               <a href={TEL} className="mt-8 flex h-16 items-center rounded-full bg-[#101B4D] px-10 text-lg font-bold text-white transition-transform duration-500 hover:scale-105">Qo'ng'iroq qilish</a>
             </div>

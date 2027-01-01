@@ -10,6 +10,7 @@ import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
 import { LessonVideo, supabase } from '../lib/supabase';
+import { ClosedCourse } from './ClosedCourse';
 import { DIRECTIONS, Logo } from './Courses';
 import '../styles/premium.css';
 
@@ -78,9 +79,7 @@ export function CoursePage() {
     return <MessagePage title="Darslar yuklanmadi" text="Internetni tekshirib, sahifani yangilang." to="/courses" action="Kurslarga qaytish" />;
   }
   if (!lessons.length || (!catalog.isOpen(courseId) && !user?.isAdmin)) {
-    return enrollment?.status === 'active'
-      ? <MessagePage title="Arizangiz tasdiqlangan" text={`${direction.name} darslari qo'shilishi bilan shu yerda ochiladi.`} to="/profile" action="Profilga o'tish" />
-      : <MessagePage title={`${direction.name} kursi yopiq`} text="Joyingizni band qilib, to'lov qiling. Admin tasdiqlashi bilan videolar ochiladi." to={`/payment/${courseId}`} action={enrollment?.status === 'pending' ? "To'lov qilish" : 'Joyni band qilish'} />;
+    return <ClosedCourse direction={direction} />;
   }
 
   const isDone = (id: string) => Boolean(user?.completed.includes(id));
