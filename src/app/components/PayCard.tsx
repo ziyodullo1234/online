@@ -11,8 +11,16 @@ export function usePayCard(wanted: boolean) {
   useEffect(() => {
     if (!wanted || !connected) return;
     let stale = false;
-    void supabase.from('payment_card').select('number, holder, bank').maybeSingle().then(({ data }) => { if (!stale) setCard(data); });
-    return () => { stale = true; };
+    let timer = 0;
+    // Internet uzilib qolsa, karta o'zi qayta so'raladi: o'quvchi to'lov joyini ko'rmay qolmasin
+    const load = async () => {
+      const { data, error } = await supabase.from('payment_card').select('number, holder, bank').maybeSingle();
+      if (stale) return;
+      setCard(data);
+      if (error) timer = window.setTimeout(() => void load(), 4000);
+    };
+    void load();
+    return () => { stale = true; window.clearTimeout(timer); };
   }, [wanted]);
   return card;
 }

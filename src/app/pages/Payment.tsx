@@ -400,10 +400,10 @@ function PaymentForm({ courseId }: { courseId: string }) {
               ) : <>
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                 <TextField id="name" label="Ismingiz" error={submitted ? errors.name : ''}>
-                  <input id="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={submitted && !!errors.name} aria-describedby="name-error" className={`${input} ${tone(submitted ? errors.name : '')}`} />
+                  <input id="name" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} aria-invalid={submitted && !!errors.name} aria-describedby="name-error" className={`${input} ${tone(submitted ? errors.name : '')}`} />
                 </TextField>
                 <TextField id="phone" label="Telefon raqam" error={submitted ? errors.phone : ''}>
-                  <input id="phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => handlePhone(e.target.value)} aria-invalid={submitted && !!errors.phone} aria-describedby="phone-error" className={`${input} ${tone(submitted ? errors.phone : '')}`} />
+                  <input id="phone" type="tel" autoComplete="tel" maxLength={40} value={phone} onChange={(e) => handlePhone(e.target.value)} aria-invalid={submitted && !!errors.phone} aria-describedby="phone-error" className={`${input} ${tone(submitted ? errors.phone : '')}`} />
                 </TextField>
               </div>
 

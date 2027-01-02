@@ -837,7 +837,7 @@ function RankingEditor() {
                   <span className="ad-star flex h-14 w-14 shrink-0 items-center justify-center text-xl font-extrabold tabular-nums" style={{ background: r.hidden ? '#B9C6E0' : r.place! <= 3 ? '#F4B942' : '#C9D8FB' }}>{r.hidden ? <EyeOff aria-hidden="true" className="h-5 w-5" /> : r.place}</span>
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{name}</p>
-                    <p className="text-[#56617F]">{r.courses ? `${r.lessons} ta dars, ${r.courses} ta kurs` : "Kursi yo'q"}{r.fresh && ", yangi qo'shilgan"}</p>
+                    <p className="text-[#56617F]">{r.lessons > 0 && `${r.lessons} ta dars, `}{r.courses ? `${r.lessons ? '' : '0 ta dars, '}${r.courses} ta kurs` : r.lessons ? "kursi yo'q" : "Kursi yo'q"}{r.fresh && ", yangi qo'shilgan"}</p>
                     {r.pinned && <p className="font-semibold text-[#2443A8]">O'rnini siz belgilagansiz</p>}
                     {r.hidden && <p className="font-semibold">Reytingda ko'rinmaydi</p>}
                   </div>
