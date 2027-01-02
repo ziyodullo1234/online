@@ -54,6 +54,8 @@ const ARCHES = [
   { order: 1, height: 'clamp(262px, 40vw, 410px)', room: '#1FB5B0', ink: '#101B3F', late: '.15s' },
   { order: 3, height: 'clamp(240px, 36vw, 370px)', room: '#2443A8', ink: '#FFFFFF', late: '0s' },
 ];
+/** Serverdan kelgan ismlar bilan bir xil ko'rinish: har so'z bosh harf bilan */
+const tidy = (name: string) => name.trim().split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 const FIRST = 10;
 const MORE = 25;
 const result = (r: Row) => (r.courses ? `${r.courses} ta kurs, ${r.lessons} ta dars` : "Kursi yo'q");
@@ -89,7 +91,7 @@ export function Ranking({ board, me, user, load }: { board: Board | null | undef
   const rows = board?.rows ?? [];
   const top = rows.slice(0, 3);
   const list = rows.slice(3, limit);
-  const nameOf = (r: Row) => (r.me ? user.name : r.name) || "O'quvchi";
+  const nameOf = (r: Row) => (r.me ? tidy(user.name) : r.name) || "O'quvchi";
   const below = me && me.place > Math.max(3, limit) ? me : null;
 
   return (
