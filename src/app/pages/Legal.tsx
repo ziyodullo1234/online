@@ -102,6 +102,7 @@ const PRIVACY: Section[] = [
     list: [
       'hisobingizga kirishingiz uchun;',
       "o'qish natijangizni ko'rsatish va sertifikatga ismingizni yozish uchun;",
+      "o'quvchilar reytingini tuzish uchun;",
       "o'quv markazi siz bilan kurs bo'yicha bog'lanishi uchun.",
     ],
   },
@@ -120,6 +121,7 @@ const PRIVACY: Section[] = [
     title: 'Kimlarga yuboriladi',
     text: [
       "Ismingiz, emailingiz, telefon raqamingiz, arizalaringiz va o'qish natijalaringizni o'quv markazi adminlari ko'radi. Parolingizni ko'rmaydi.",
+      "Saytga kirgan boshqa o'quvchilar profildagi reytingda qisqa ismingizni (masalan, Dilnoza K.), o'rningizni, kurslaringiz va tugatgan darslaringiz sonini ko'radi. Qaysi kurslarda o'qishingiz, to'liq ismingiz, telefoningiz va emailingiz ularga ko'rinmaydi. Reytingda turishni xohlamasangiz, bizga yozing, sizni undan olib tashlaymiz.",
     ],
     pledge: "Ma'lumotlaringizni sotmaymiz va reklama uchun boshqalarga bermaymiz.",
   },
@@ -208,7 +210,7 @@ const DATA: { name: string; icon: LucideIcon; color: string; ink: string }[] = [
 const VIEWERS = [
   { name: 'Siz', hidden: ['Parol'], note: "Hisobingizga kirib, hammasini ko'rasiz. Parol sizga ham ko'rsatilmaydi, uni faqat almashtirish mumkin." },
   { name: 'Admin', hidden: ['Parol', 'Rekordlar'], note: "Admin panelda kursga oid ma'lumotlaringiz ko'rinadi. Parolingiz ko'rinmaydi." },
-  { name: "Boshqa o'quvchilar", hidden: DATA.map((d) => d.name), note: "Hech narsangizni ko'rmaydi." },
+  { name: "Boshqa o'quvchilar", hidden: DATA.map((d) => d.name).filter((n) => n !== 'Ism' && n !== 'Darslar'), note: "Reytingda qisqa ismingiz, masalan Dilnoza K., hamda kurslaringiz va tugatgan darslaringiz soni ko'rinadi. Qolgani yopiq." },
 ];
 
 function WhoSees() {

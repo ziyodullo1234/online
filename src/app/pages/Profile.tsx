@@ -1,9 +1,11 @@
 import { CSSProperties, FormEvent, InputHTMLAttributes, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
-import { ArrowRight, Award, Check, Download, LogOut, ShieldAlert } from 'lucide-react';
+import { ArrowRight, Award, Check, Download, LogOut, ShieldAlert, Trophy } from 'lucide-react';
 import { toast } from 'sonner';
 import { CourseRosette } from '../components/CourseRosette';
 import { Header } from '../components/Header';
+import { initialsOf, NameSeal } from '../components/NameSeal';
+import { Ranking, useRanking } from '../components/Ranking';
 import { Waiting } from '../components/Waiting';
 import { useAuth } from '../context/AuthContext';
 import { useCatalog } from '../context/CatalogContext';
@@ -426,24 +428,7 @@ function NextStep({ room, ink, seed, title, text, children }: { room: string; in
 
 const STAGES = ['Ariza yuborildi', 'Tasdiqlanadi', 'Darslar ochiladi'];
 
-const initialsOf = (name: string) => name.trim().split(/\s+/).map((word) => word[0]).slice(0, 2).join('').toUpperCase();
-
 /* ---------- Sertifikat qog'ozi ---------- */
-
-/** Sertifikatdagi muhr: ismdan chiqqan naqsh, to'liq bo'yalgan */
-function Seal({ name, initials }: { name: string; initials: string }) {
-  const layers = useMemo(() => makeLayers(name), [name]);
-  return (
-    <svg viewBox="0 0 400 400" className="h-full w-full">
-      <path d={starShape(8, 199, 0.9)} fill="#fff" />
-      <g transform="translate(200 200) scale(.88) translate(-200 -200)">
-        <g className="p-seal">{layers.map((l) => <g key={l.game.id} transform={`rotate(${l.base} 200 200)`}><path d={l.path} fill={paint(l.game)} /><path d={l.marks} fill={paintInk(l.game)} /></g>)}</g>
-        <path d={starShape(8, 50, 0.7654)} fill="#F4B942" />
-        <text x="200" y="211" textAnchor="middle" fontSize="31" fontWeight="800" letterSpacing="-1" fill="#101B3F">{initials}</text>
-      </g>
-    </svg>
-  );
-}
 
 const tiltPaper = (e: React.PointerEvent<HTMLElement>) => {
   if (e.pointerType !== 'mouse' || prefersReducedMotion()) return;
@@ -596,6 +581,7 @@ export function Profile() {
   // Parolni almashtirishga chaqirgan havola shu joyga olib keladi
   useEffect(() => { if (loaded && hash === '#parol') document.getElementById('parol')?.scrollIntoView(); }, [loaded, hash]);
   const layers = useMemo(() => makeLayers(name), [name]);
+  const { board, me, load: loadRanking } = useRanking(user);
 
   if (!ready) return <Waiting />;
   if (!user) return <Navigate to="/login" replace />;
@@ -653,6 +639,11 @@ export function Profile() {
                 <a href="#parol" className="mt-6 flex max-w-lg gap-3 rounded-2xl bg-[#F4B942] px-5 py-4 text-lg font-bold leading-snug text-[#101B3F]"><ShieldAlert aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0" /> Parolingizni topish oson. Uni hoziroq almashtiring</a>
               )}
               <div className="mt-8 flex flex-wrap gap-3">
+                {me && (
+                  <a href="#reyting" className="p-button flex h-16 items-center gap-3 rounded-full bg-[#F4B942] pl-3 pr-7 text-lg font-bold text-[#101B3F] hover:bg-white">
+                    <span aria-hidden="true" className="p-star flex h-11 w-11 items-center justify-center bg-[#101B4D] text-white"><Trophy className="h-5 w-5" /></span> Reytingda {me.place}-o'rin
+                  </a>
+                )}
                 <button type="button" onClick={() => downloadRosette(layers, records, name, initials)} className="p-button flex h-16 items-center gap-2.5 rounded-full bg-[#23388F] px-7 text-lg font-bold hover:bg-white hover:text-[#101B3F]">
                   <Download aria-hidden="true" className="h-5 w-5" /> Naqshni saqlash
                 </button>
@@ -720,6 +711,8 @@ export function Profile() {
           </section>
         )}
 
+        <Ranking board={board} me={me} user={user} load={loadRanking} />
+
         <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games mt-20 overflow-clip bg-[#101B4D] text-white lg:mt-28 ${gamesView.inView ? 'is-in' : ''}`}>
           <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
             <h2 id="my-records" className="px-1 text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">O'yin rekordlarim</h2>
@@ -768,7 +761,7 @@ export function Profile() {
                         <span className="mt-auto text-[max(.875rem,3cqw)] text-[#56617F]">{formatSerial(course.serial)}</span>
                       </span>
                       <span aria-hidden="true" className="relative bg-[#14235C]" style={{ backgroundImage: LEAF, backgroundSize: '15cqw' }}>
-                        <span className="absolute left-1/2 top-1/2 -ml-[21cqw] -mt-[21cqw] h-[42cqw] w-[42cqw]"><Seal name={course.holder} initials={initialsOf(course.holder)} /></span>
+                        <span className="absolute left-1/2 top-1/2 -ml-[21cqw] -mt-[21cqw] h-[42cqw] w-[42cqw]"><NameSeal name={course.holder} initials={initialsOf(course.holder)} /></span>
                       </span>
                     </span>
                     <span className="mt-4 flex items-center gap-2 text-xl font-bold">Sertifikatni ochish <ArrowRight aria-hidden="true" className="h-5 w-5" strokeWidth={2.5} /></span>

@@ -2,7 +2,7 @@ import { CSSProperties, FormEvent, ReactNode, useCallback, useEffect, useRef, us
 import { flushSync } from 'react-dom';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../context/AuthContext';
-import { ArrowDown, ArrowUp, BookOpen, Check, ExternalLink, FileVideo, Inbox, Lock, Pencil, Phone, Search, Trash2, Upload, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpen, Check, ExternalLink, FileVideo, Inbox, Lock, Pencil, Phone, RotateCcw, Search, Trash2, Trophy, Upload, Users, EyeOff, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLive } from '../lib/live';
 import { formatPrice } from '../components/courseMeta';
@@ -77,6 +77,7 @@ const TABS = [
   { id: 'arizalar', name: 'Arizalar', short: 'Arizalar', Icon: Inbox },
   { id: 'darslar', name: 'Kurslar va darslar', short: 'Darslar', Icon: BookOpen },
   { id: 'oquvchilar', name: "O'quvchilar", short: "O'quvchilar", Icon: Users },
+  { id: 'reyting', name: 'Reyting', short: 'Reyting', Icon: Trophy },
 ] as const;
 
 const RAIL = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='68' height='68'><g fill='#1D2D6E'><path d='M34 2l9.4 9.4h13.2v13.2L66 34l-9.4 9.4v13.2H43.400L34 66l-9.400-9.400H11.400V43.400L2 34l9.400-9.400V11.400h13.200z'/></g><path d='M34 22l3.500 3.500h5v5L46 34l-3.500 3.500v5h-5L34 46l-3.500-3.500h-5v-5L22 34l3.500-3.500v-5h5z' fill='#101B4D'/></svg>")}")`;
@@ -99,11 +100,11 @@ export function Admin() {
         <aside className="ad-rail">
           <div className="lg:sticky lg:top-16 lg:flex lg:h-[calc(100svh-4rem)] lg:flex-col lg:pt-8">
             <h1 className="px-5 py-5 text-3xl font-extrabold tracking-[-0.04em] sm:px-10 lg:px-7 lg:py-0 lg:text-[2.6rem]">Boshqaruv</h1>
-            <nav aria-label="Bo'limlar" className="ad-nav ad-rail fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 lg:static lg:mt-8 lg:flex lg:flex-col lg:gap-1 lg:pl-4">
+            <nav aria-label="Bo'limlar" className="ad-nav ad-rail fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 lg:static lg:mt-8 lg:flex lg:flex-col lg:gap-1 lg:pl-4">
               {TABS.map(({ id, name, short, Icon }) => {
                 const count = id === 'arizalar' ? fresh : 0;
                 return (
-                  <button key={id} type="button" aria-label={count ? `${name}, yangi: ${count}` : name} aria-current={tab === id ? 'page' : undefined} onClick={() => { setParams({ bolim: id }); window.scrollTo({ top: 0, behavior: 'instant' }); }} className="ad-tab relative flex flex-col items-center gap-1 pb-2 pt-2 text-[15px] font-bold lg:h-16 lg:flex-row lg:gap-3 lg:rounded-l-3xl lg:px-3 lg:py-0 lg:text-lg">
+                  <button key={id} type="button" aria-label={count ? `${name}, yangi: ${count}` : name} aria-current={tab === id ? 'page' : undefined} onClick={() => { setParams({ bolim: id }); window.scrollTo({ top: 0, behavior: 'instant' }); }} className="ad-tab relative flex flex-col items-center gap-1 pb-2 pt-2 text-[13px] font-bold sm:text-[15px] lg:h-16 lg:flex-row lg:gap-3 lg:rounded-l-3xl lg:px-3 lg:py-0 lg:text-lg">
                     <span className="ad-star flex h-11 w-11 shrink-0 items-center justify-center bg-[#1D2D6E] text-white"><Icon aria-hidden="true" className="h-5 w-5" strokeWidth={2.25} /></span>
                     <span className="lg:hidden">{short}</span><span className="hidden whitespace-nowrap lg:inline">{name}</span>
                     {count > 0 && <span className="absolute left-1/2 top-1 ml-3 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FF6B5E] px-1.5 text-sm tabular-nums text-[#101B3F] lg:static lg:ml-auto lg:mr-2 lg:h-7 lg:min-w-7 lg:text-base">{count}</span>}
@@ -116,7 +117,7 @@ export function Admin() {
         </aside>
         <main className="mx-auto w-full min-w-0 max-w-[1280px] px-4 pb-32 pt-6 sm:px-10 lg:pb-24 lg:pt-10">
           {weakPassword && <Link to="/profile#parol" className="mb-6 block rounded-3xl bg-[#F4B942] px-6 py-5 text-lg font-bold">Admin parolini topish oson, o'quvchilar ma'lumoti xavf ostida. <span className="underline underline-offset-4">Hozir almashtiring</span></Link>}
-          {tab === 'arizalar' ? <Requests {...requests} /> : tab === 'darslar' ? <Content /> : <Students />}
+          {tab === 'arizalar' ? <Requests {...requests} /> : tab === 'darslar' ? <Content /> : tab === 'oquvchilar' ? <Students /> : <RankingEditor />}
         </main>
       </div>
     </div>
@@ -771,6 +772,99 @@ function Students() {
         )}
       </div>
       <p className="mt-5 text-[#56617F]">Yangi admin qo'shish saytda yo'q, bu xavfsizlik uchun. U <Link to="https://supabase.com/dashboard" target="_blank" className="text-[#2443A8] underline underline-offset-4">Supabase</Link> orqali qilinadi.</p>
+    </>
+  );
+}
+
+/* ---------- Reyting ---------- */
+
+interface Ranked { id: string; name: string; phone: string; place: number | null; courses: number; lessons: number; fresh: boolean; pinned: boolean; hidden: boolean }
+
+function RankingEditor() {
+  const [rows, setRows] = useState<Ranked[] | null>(null);
+  const [broken, setBroken] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const turn = useRef(0);
+
+  const fetchRows = useCallback(async () => {
+    const mine = ++turn.current;
+    const { data, error } = await supabase.rpc('ranking_admin', {}, { get: true });
+    if (mine !== turn.current) return;
+    setBroken(Boolean(error));
+    if (data) return data as Ranked[];
+  }, []);
+  const load = useCallback(async () => { const next = await fetchRows(); if (next) setRows(next); }, [fetchRows]);
+  useEffect(() => { void load(); }, [load]);
+  useLive('profiles enrollments', load);
+
+  const change = async (row: Ranked, edit: { p_place?: number; p_hidden?: boolean }, done: string) => {
+    setBusy(true);
+    const { error } = await supabase.rpc('set_ranking', { p_user: row.id, ...edit });
+    const next = await fetchRows();
+    setBusy(false);
+    if (next) {
+      // Qatorlar sakramaydi, yangi joyiga surilib boradi
+      if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) setRows(next);
+      else document.startViewTransition(() => flushSync(() => setRows(next))).ready.catch(() => undefined); // oyna o'lchami o'zgarsa, animatsiya uziladi, ro'yxat baribir yangilanadi
+    }
+    if (error) return failed();
+    const place = next?.find((r) => r.id === row.id)?.place;
+    toast.success(`${row.name || 'Ismsiz'}: ${done}${place ? `, ${place}-o'rin` : ''}`);
+  };
+
+  if (broken && !rows) return <Empty>Reyting yuklanmadi. <button type="button" onClick={() => void load()} className="font-semibold text-[#2443A8] underline underline-offset-4">Qayta yuklash</button></Empty>;
+  if (!rows) return <Empty>Yuklanmoqda</Empty>;
+  const total = rows.filter((r) => !r.hidden).length;
+  const text = query.trim().toLowerCase();
+  const digits = text.replace(/\D/g, '');
+  const shown = rows.filter((r) => !text || r.name.toLowerCase().includes(text) || (digits.length > 2 && r.phone.replace(/\D/g, '').includes(digits)));
+
+  return (
+    <>
+      <Title note="Tartib o'zi chiqadi: avval ochiq kurslar, keyin tugatilgan darslar soni, yangi qo'shilgan oxirida. Siz qo'ygan o'rin o'zgarmay turadi.">Reytingda {total} ta o'quvchi</Title>
+      <div className="relative w-full sm:w-96">
+        <Search aria-hidden="true" className="absolute left-5 top-[18px] h-5 w-5 text-[#56617F]" />
+        <input type="search" aria-label="Ism yoki telefon bo'yicha qidirish" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism yoki telefon" className={input} style={{ paddingLeft: 52 }} />
+      </div>
+      <div className="mt-5">
+        {!shown.length ? <Empty>{rows.length ? "Bunday o'quvchi topilmadi." : "Hali hech kim ro'yxatdan o'tmagan."}</Empty> : (
+          <ol className="grid gap-2">
+            {shown.map((r, i) => {
+              const name = r.name || 'Ismsiz';
+              return (
+                <li key={r.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 rounded-3xl px-4 py-3 sm:px-5 ${r.hidden ? 'bg-[#DCE4F3]' : 'bg-white'}`} style={{ viewTransitionName: i < 40 ? `orin-${r.id}` : undefined } as CSSProperties}>
+                  <span className="ad-star flex h-14 w-14 shrink-0 items-center justify-center text-xl font-extrabold tabular-nums" style={{ background: r.hidden ? '#B9C6E0' : r.place! <= 3 ? '#F4B942' : '#C9D8FB' }}>{r.hidden ? <EyeOff aria-hidden="true" className="h-5 w-5" /> : r.place}</span>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{name}</p>
+                    <p className="text-[#56617F]">{r.courses ? `${r.courses} ta kurs, ${r.lessons} ta dars` : "Kursi yo'q"}{r.fresh && ", yangi qo'shilgan"}</p>
+                    {r.pinned && <p className="font-semibold text-[#2443A8]">O'rnini siz belgilagansiz</p>}
+                    {r.hidden && <p className="font-semibold">Reytingda ko'rinmaydi</p>}
+                  </div>
+                  <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
+                    {r.hidden ? <button type="button" disabled={busy} onClick={() => void change(r, {}, "reytingga qaytdi")} className={`${quiet} max-sm:flex-1`}><Eye aria-hidden="true" className="h-5 w-5" />Ko'rsatish</button> : (
+                      <>
+                        {r.pinned && <button type="button" disabled={busy} title="Avtomatik tartibga qaytarish" aria-label={`${name}: avtomatik tartibga qaytarish`} onClick={() => void change(r, {}, 'avtomatik tartibda')} className={iconButton}><RotateCcw aria-hidden="true" className="h-5 w-5" /></button>}
+                        <button type="button" disabled={busy || r.place === 1} title="Yuqoriga" aria-label={`${name}: yuqoriga`} onClick={() => void change(r, { p_place: r.place! - 1 }, "ko'tarildi")} className={iconButton}><ArrowUp aria-hidden="true" className="h-5 w-5" /></button>
+                        <button type="button" disabled={busy || r.place === total} title="Pastga" aria-label={`${name}: pastga`} onClick={() => void change(r, { p_place: r.place! + 1 }, 'tushirildi')} className={iconButton}><ArrowDown aria-hidden="true" className="h-5 w-5" /></button>
+                        <form key={r.place} onSubmit={(e) => {
+                          e.preventDefault();
+                          const place = Number(new FormData(e.currentTarget).get('place'));
+                          if (Number.isInteger(place) && place > 0 && !busy) void change(r, { p_place: place }, "o'rni belgilandi");
+                        }}>
+                          <input name="place" type="text" inputMode="numeric" pattern="[0-9]{1,5}" required autoComplete="off" defaultValue={r.place!} aria-label={`${name}: o'rnini yozing`} title="O'rinni yozib, Enter bosing" className="ad-input h-11 w-16 rounded-xl border-2 border-[#A9B6D3] bg-white text-center text-lg font-bold tabular-nums" />
+                        </form>
+                        <button type="button" disabled={busy} title="Reytingdan yashirish" aria-label={`${name}: reytingdan yashirish`} onClick={() => void change(r, { p_hidden: true }, 'reytingdan yashirildi')} className={iconButton}><EyeOff aria-hidden="true" className="h-5 w-5" /></button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+      <p className="mt-5 text-[#56617F]">O'quvchilar bir-birining qisqa ismini, masalan "Dilnoza K.", hamda kurs va darslari sonini ko'radi. Telefon va email faqat sizga ko'rinadi.</p>
     </>
   );
 }
