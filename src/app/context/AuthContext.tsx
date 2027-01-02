@@ -157,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       logout: async () => {
         clearDrafts();
+        try { sessionStorage.removeItem('reyting'); } catch { /* saqlash yopiq */ }
         accountId.current = null;
         setUser(null);
         setWeakPassword(false);

@@ -796,7 +796,7 @@ function RankingEditor() {
   }, []);
   const load = useCallback(async () => { const next = await fetchRows(); if (next) setRows(next); }, [fetchRows]);
   useEffect(() => { void load(); }, [load]);
-  useLive('profiles enrollments', load);
+  useLive('ranking_pulse', load);
 
   const change = async (row: Ranked, edit: { p_place?: number; p_hidden?: boolean }, done: string) => {
     setBusy(true);
@@ -822,7 +822,7 @@ function RankingEditor() {
 
   return (
     <>
-      <Title note="Tartib o'zi chiqadi: avval ochiq kurslar, keyin tugatilgan darslar soni, yangi qo'shilgan oxirida. Siz qo'ygan o'rin o'zgarmay turadi.">Reytingda {total} ta o'quvchi</Title>
+      <Title note="Tartib o'zi chiqadi: avval tugatilgan darslar, keyin ochiq kurslar soni, yangi qo'shilgan oxirida. Siz qo'ygan o'rin o'zgarmay turadi.">Reytingda {total} ta o'quvchi</Title>
       <div className="relative w-full sm:w-96">
         <Search aria-hidden="true" className="absolute left-5 top-[18px] h-5 w-5 text-[#56617F]" />
         <input type="search" aria-label="Ism yoki telefon bo'yicha qidirish" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ism yoki telefon" className={input} style={{ paddingLeft: 52 }} />
@@ -837,7 +837,7 @@ function RankingEditor() {
                   <span className="ad-star flex h-14 w-14 shrink-0 items-center justify-center text-xl font-extrabold tabular-nums" style={{ background: r.hidden ? '#B9C6E0' : r.place! <= 3 ? '#F4B942' : '#C9D8FB' }}>{r.hidden ? <EyeOff aria-hidden="true" className="h-5 w-5" /> : r.place}</span>
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="text-xl font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere]">{name}</p>
-                    <p className="text-[#56617F]">{r.courses ? `${r.courses} ta kurs, ${r.lessons} ta dars` : "Kursi yo'q"}{r.fresh && ", yangi qo'shilgan"}</p>
+                    <p className="text-[#56617F]">{r.courses ? `${r.lessons} ta dars, ${r.courses} ta kurs` : "Kursi yo'q"}{r.fresh && ", yangi qo'shilgan"}</p>
                     {r.pinned && <p className="font-semibold text-[#2443A8]">O'rnini siz belgilagansiz</p>}
                     {r.hidden && <p className="font-semibold">Reytingda ko'rinmaydi</p>}
                   </div>

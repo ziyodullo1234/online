@@ -607,7 +607,7 @@ export function Profile() {
   });
   const initials = initialsOf(name);
   // Uzun ism satr o'rtasidan bo'linmasligi uchun harf o'lchami eng uzun so'zga moslanadi
-  const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
+  const longest = Math.max(...name.split(/\s+/).map((word) => [...word].reduce((sum, c) => sum + (c !== c.toLowerCase() ? 1.25 : 1), 0))); // katta harf kengroq
   const played = GAMES.filter((g) => records[g.id] > 0).length;
   const shelf = [...GAMES].sort((a, b) => Number(records[b.id] > 0) - Number(records[a.id] > 0));
   const phone = user.phone;
@@ -639,11 +639,9 @@ export function Profile() {
                 <a href="#parol" className="mt-6 flex max-w-lg gap-3 rounded-2xl bg-[#F4B942] px-5 py-4 text-lg font-bold leading-snug text-[#101B3F]"><ShieldAlert aria-hidden="true" className="mt-0.5 h-6 w-6 shrink-0" /> Parolingizni topish oson. Uni hoziroq almashtiring</a>
               )}
               <div className="mt-8 flex flex-wrap gap-3">
-                {me && (
-                  <a href="#reyting" className="p-button flex h-16 items-center gap-3 rounded-full bg-[#F4B942] pl-3 pr-7 text-lg font-bold text-[#101B3F] hover:bg-white">
-                    <span aria-hidden="true" className="p-star flex h-11 w-11 items-center justify-center bg-[#101B4D] text-white"><Trophy className="h-5 w-5" /></span> Reytingda {me.place}-o'rin
-                  </a>
-                )}
+                <a href="#reyting" className="p-button flex h-16 items-center gap-3 rounded-full bg-[#F4B942] pl-3 pr-7 text-lg font-bold text-[#101B3F] hover:bg-white">
+                  <span aria-hidden="true" className="p-star flex h-11 w-11 items-center justify-center bg-[#101B4D] text-white"><Trophy className="h-5 w-5" /></span> {me ? `Reytingda ${me.place}-o'rin` : 'Reyting'}
+                </a>
                 <button type="button" onClick={() => downloadRosette(layers, records, name, initials)} className="p-button flex h-16 items-center gap-2.5 rounded-full bg-[#23388F] px-7 text-lg font-bold hover:bg-white hover:text-[#101B3F]">
                   <Download aria-hidden="true" className="h-5 w-5" /> Naqshni saqlash
                 </button>
@@ -711,9 +709,9 @@ export function Profile() {
           </section>
         )}
 
-        <Ranking board={board} me={me} user={user} load={loadRanking} />
+        <Ranking board={board} me={me} user={user} load={loadRanking} next={current && nextLesson ? `/course/${current.id}?dars=${nextLesson.id}` : null} />
 
-        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games mt-20 overflow-clip bg-[#101B4D] text-white lg:mt-28 ${gamesView.inView ? 'is-in' : ''}`}>
+        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games overflow-clip bg-[#101B4D] text-white ${gamesView.inView ? 'is-in' : ''}`}>
           <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
             <h2 id="my-records" className="px-1 text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">O'yin rekordlarim</h2>
             <p className="mt-4 max-w-xl px-1 text-lg leading-relaxed text-[#D5DFF7] md:text-xl">
