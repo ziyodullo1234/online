@@ -711,7 +711,7 @@ export function Profile() {
 
         <Ranking board={board} me={me} user={user} load={loadRanking} next={current && nextLesson ? `/course/${current.id}?dars=${nextLesson.id}` : null} />
 
-        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games overflow-clip bg-[#101B4D] text-white ${gamesView.inView ? 'is-in' : ''}`}>
+        <section ref={gamesView.ref} aria-labelledby="my-records" className={`p-games mt-20 overflow-clip bg-[#101B4D] text-white lg:mt-28 ${gamesView.inView ? 'is-in' : ''}`}>
           <div className="mx-auto max-w-[1360px] px-4 py-20 sm:px-10 lg:py-28 2xl:max-w-[1600px]">
             <h2 id="my-records" className="px-1 text-4xl font-extrabold tracking-[-0.03em] md:text-6xl">O'yin rekordlarim</h2>
             <p className="mt-4 max-w-xl px-1 text-lg leading-relaxed text-[#D5DFF7] md:text-xl">
