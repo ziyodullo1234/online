@@ -441,7 +441,7 @@ function PaymentForm({ courseId }: { courseId: string }) {
                 {submitted && errors.agree && <p id="agree-error" role="alert" className="ml-9 mt-1 font-medium text-[#B02A22]">{errors.agree}</p>}
               </div>
 
-              {failures > 0 && <p key={failures} role="alert" className="rounded-2xl bg-[#FBE4E1] px-5 py-4 font-medium text-[#8F1F18]">So'rov yuborilmadi. Internetni tekshirib, qayta bosing yoki {PHONE} raqamiga qo'ng'iroq qiling.</p>}
+              {failures > 0 && <p key={failures} role="alert" className="rounded-2xl bg-[#FBE4E1] px-5 py-4 font-medium text-[#8F1F18]">So'rov yuborilmadi. Qayta bosing, yana chiqmasa {PHONE} raqamiga qo'ng'iroq qiling.</p>}
               <button type="submit" disabled={processing} className="y-go flex h-16 w-full items-center justify-center gap-3 rounded-full text-xl font-bold">
                 {processing && <span aria-hidden="true" className="y-star y-wait h-6 w-6" style={{ background: 'var(--ink)' }} />}
                 {processing ? 'Yuborilmoqda...' : canPay ? `${chosen.name} orqali to'lash` : isFree ? 'Kursga yozilish' : 'Joyni band qilish'}
